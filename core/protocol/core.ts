@@ -237,7 +237,7 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   streamDiffLines: [StreamDiffLinesPayload, AsyncGenerator<DiffLine>];
   getDiffLines: [{ oldContent: string; newContent: string }, DiffLine[]];
   "llm/compileChat": [
-    { messages: ChatMessage[]; options: LLMFullCompletionOptions },
+    { messages: ChatMessage[]; options: LLMFullCompletionOptions; title?: string },
     CompiledMessagesResult,
   ];
   "chatDescriber/describe": [
