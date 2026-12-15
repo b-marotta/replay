@@ -76,8 +76,11 @@ export const updateSession = createAsyncThunk<void, Session, ThunkApiType>(
         title: session.title,
       }),
     ); // optimistic session metadata update
-    await extra.ideMessenger.request("history/save", session);
-    await dispatch(refreshSessionMetadata({}));
+    const result = await extra.ideMessenger.request("history/save", session);
+    if (result.status === "error") {
+      throw new Error(result.error);
+    }
+    unwrapResult(await dispatch(refreshSessionMetadata({})));
   },
 );
 
@@ -190,7 +193,9 @@ export const saveCurrentSession = createAsyncThunk<
 >(
   "session/saveCurrent",
   async ({ openNewSession, generateTitle }, { dispatch, extra, getState }) => {
-    const session = getState().session; // assign to a variable so that even when current session changes, we have the reference to the old session
+    const snapshot = getState();
+    const session = snapshot.session;
+    const selectedChatModel = selectSelectedChatModel(snapshot);
     if (session.history.length === 0) {
       return;
     }
@@ -199,14 +204,12 @@ export const saveCurrentSession = createAsyncThunk<
       dispatch(newSession());
     }
 
-    const selectedChatModel = selectSelectedChatModel(getState());
-
     // New session has already been dispatched
     // Now save previous session and update chat title if relevant
     let title = session.title;
     if (title === NEW_SESSION_TITLE) {
       if (
-        !getState().config.config?.disableSessionTitles &&
+        !snapshot.config.config?.disableSessionTitles &&
         selectedChatModel
       ) {
         let assistantResponse = session.history
