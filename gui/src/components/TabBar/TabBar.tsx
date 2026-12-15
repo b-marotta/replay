@@ -1,6 +1,6 @@
+import { PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { NEW_SESSION_TITLE } from "core/util/constants";
 import { renderChatMessage } from "core/util/messageContent";
-import { PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import React, { useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import styled from "styled-components";
@@ -126,6 +126,28 @@ const TabBarSpace = styled.div`
   display: flex;
   border-bottom: 1px solid ${tabBorderVar};
   background-color: ${tabBackgroundVar};
+`;
+
+const NewTabButton = styled.button`
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  height: 25px;
+  border: none;
+  background-color: ${tabBackgroundVar};
+  color: ${tabForegroundVar};
+  cursor: pointer;
+  transition: background-color 0.2s;
+
+  &:hover {
+    background-color: ${tabHoverBackgroundVar};
+    color: ${tabHoverForegroundVar};
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
 `;
 
 export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
@@ -257,15 +279,14 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
         );
       })}
       <TabBarSpace>
-        <button
+        <NewTabButton
           type="button"
           aria-label="New chat tab"
           title="New chat tab"
           onClick={handleNewTab}
-          className="flex items-center px-2 disabled:opacity-40"
         >
           <PlusIcon width={16} height={16} />
-        </button>
+        </NewTabButton>
       </TabBarSpace>
     </TabBarContainer>
   );
