@@ -12,6 +12,11 @@ import {
   selectPendingToolCalls,
   selectToolCallsByStatus,
 } from "../../../../redux/selectors/selectToolCalls";
+import {
+  CODEX_MODEL,
+  selectSelectedChatModel,
+} from "../../../../redux/slices/configSlice";
+import { selectAutoApprove } from "../../../../redux/slices/uiSlice";
 import { setSelectedProfile } from "../../../../redux/slices/profilesSlice";
 import { ToolTip } from "../../../gui/Tooltip";
 import HoverItem from "../../InputToolbar/HoverItem";
@@ -25,6 +30,9 @@ export function BlockSettingsTopToolbar() {
   const dispatch = useAppDispatch();
   const { selectedProfile } = useAuth();
 
+  const autoApprove = useAppSelector(selectAutoApprove);
+  const isCodex = useAppSelector(selectSelectedChatModel) === CODEX_MODEL;
+  const mode = useAppSelector((state) => state.session.mode);
   const configError = useAppSelector((store) => store.config.configError);
   const ideMessenger = useContext(IdeMessengerContext);
 
@@ -101,17 +109,33 @@ export function BlockSettingsTopToolbar() {
               </HoverItem>
             </ToolTip>
 
-            <ToolTip content="Configure tools">
+            <ToolTip content="Configure tools and approvals">
               <HoverItem onClick={handleToolsClick} px={2}>
-                <WrenchScrewdriverIcon className="text-description-muted h-3 w-3 hover:brightness-125" />
+                <WrenchScrewdriverIcon className="text-description-muted h-3 w-3" />
+                {autoApprove && mode === "agent" && (
+                  <span className="text-warning ml-1 text-xs">Auto</span>
+                )}
               </HoverItem>
             </ToolTip>
-
-            <ToolTip content="Configure models">
-              <HoverItem onClick={handleModelsClick} px={2}>
-                <CubeIcon className="text-description-muted h-3 w-3 hover:brightness-125" />
-              </HoverItem>
-            </ToolTip>
+            {isCodex ? (
+              <ToolTip content="Codex CLI manages tools and approvals. Open Codex settings">
+                <button
+                  type="button"
+                  className="text-description-muted text-2xs cursor-pointer bg-transparent px-1"
+                  onClick={() => ideMessenger.post("codex/settings", undefined)}
+                >
+                  {mode === "agent"
+                    ? "Codex · Workspace write"
+                    : "Codex · Read only"}
+                </button>
+              </ToolTip>
+            ) : (
+              <ToolTip content="Configure models">
+                <HoverItem onClick={handleModelsClick} px={2}>
+                  <CubeIcon className="text-description-muted h-3 w-3 hover:brightness-125" />
+                </HoverItem>
+              </ToolTip>
+            )}
           </div>
         )}
       </div>

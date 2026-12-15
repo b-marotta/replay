@@ -1,4 +1,4 @@
-import { AnimatedEllipsis } from "../../../AnimatedEllipsis";
+import Spinner from "../../../gui/Spinner";
 
 export function GeneratingIndicator({
   text = "Generating",
@@ -9,8 +9,8 @@ export function GeneratingIndicator({
 }) {
   return (
     <div className="text-description flex items-center" data-testid={testId}>
-      <span className="text-xs">{text}</span>
-      <AnimatedEllipsis />
+      <Spinner />
+      <span className="ml-1.5 text-xs">{text}</span>
     </div>
   );
 }

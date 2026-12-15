@@ -107,7 +107,9 @@ function rootReducer(
     const remaining = { ...background };
     if (
       next.id !== session.id &&
-      (session.isStreaming || state.config.config.ui?.showSessionTabs !== false)
+      (session.isStreaming ||
+        session.queue.length > 0 ||
+        state.config.config.ui?.showSessionTabs !== false)
     ) {
       remaining[session.id] = {
         ...session,
@@ -227,6 +229,7 @@ const saveSubsetFilters = [
     "id",
     "lastSessionId",
     "chatModelTitle",
+    "codexThreadId",
     "title",
 
     // Persist edit mode in case closes in middle
@@ -243,6 +246,7 @@ const saveSubsetFilters = [
   ]),
   createFilter("config", []),
   createFilter("ui", [
+    "autoApproveByWorkspace",
     "toolSettings",
     "toolGroupSettings",
     "ruleSettings",

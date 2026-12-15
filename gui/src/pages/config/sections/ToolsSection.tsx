@@ -29,6 +29,11 @@ import {
 import { useAuth } from "../../../context/Auth";
 import { IdeMessengerContext } from "../../../context/IdeMessenger";
 import { useAppDispatch, useAppSelector } from "../../../redux/hooks";
+import {
+  approvalWorkspace,
+  selectAutoApprove,
+  setAutoApprove,
+} from "../../../redux/slices/uiSlice";
 import { updateConfig } from "../../../redux/slices/configSlice";
 import { ConfigHeader } from "../components/ConfigHeader";
 import { ToolPoliciesGroup } from "../components/ToolPoliciesGroup";
@@ -405,6 +410,9 @@ function MCPServerPreview({
 }
 
 export function ToolsSection() {
+  const dispatch = useAppDispatch();
+  const autoApprove = useAppSelector(selectAutoApprove);
+  const workspace = approvalWorkspace();
   const availableTools = useAppSelector((state) => state.config.config.tools);
 
   const mode = useAppSelector((store) => store.session.mode);
@@ -481,6 +489,30 @@ export function ToolsSection() {
           </Alert>
         </div>
       )}
+      <label className="border-border mb-4 flex cursor-pointer items-start gap-3 rounded border p-3">
+        <input
+          type="checkbox"
+          className="mt-0.5 shrink-0"
+          checked={autoApprove}
+          disabled={!workspace}
+          onChange={(event) =>
+            workspace &&
+            dispatch(
+              setAutoApprove({ workspace, enabled: event.target.checked }),
+            )
+          }
+        />
+        <span className="flex flex-col gap-1">
+          <span className="font-medium">
+            Auto-approve tools in this workspace
+          </span>
+          <span className="text-description text-xs leading-relaxed">
+            {workspace
+              ? "Agents can run commands, edit files and use enabled MCP tools without asking in all tabs. Use only in trusted projects. Blocked actions stay disabled. Codex declines requests outside its sandbox."
+              : "Open a workspace to enable automatic approval."}
+          </span>
+        </span>
+      </label>
       <div className="mb-4 space-y-6">
         <ToolPoliciesGroup
           showIcon={false}

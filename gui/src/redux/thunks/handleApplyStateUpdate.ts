@@ -13,6 +13,7 @@ import {
   updateApplyState,
   updateToolCallOutput,
 } from "../slices/sessionSlice";
+import { selectAutoApprove } from "../slices/uiSlice";
 import { ThunkApiType } from "../store";
 import { findToolCallById, logToolUsage } from "../util";
 import { exitEdit } from "./edit";
@@ -52,8 +53,12 @@ export const handleApplyStateUpdate = createAsyncThunk<
         if (
           applyState.status === "done" &&
           toolCallState?.toolCall.function.name &&
-          getState().ui.toolSettings[toolCallState.toolCall.function.name] ===
-            "allowedWithoutPermission"
+          (getState().ui.toolSettings[toolCallState.toolCall.function.name] ===
+            "allowedWithoutPermission" ||
+            (selectAutoApprove(getState()) &&
+              getState().ui.toolSettings[
+                toolCallState.toolCall.function.name
+              ] !== "disabled"))
         ) {
           extra.ideMessenger.post("acceptDiff", {
             streamId: applyState.streamId,

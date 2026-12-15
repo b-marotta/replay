@@ -11,10 +11,11 @@ function isOverloadedErrorMessage(message?: string): boolean {
   const lower = message.toLowerCase();
   return lower.includes("overloaded") || lower.includes("529");
 }
-import { selectSelectedChatModel } from "../slices/configSlice";
+import { CODEX_MODEL, selectSelectedChatModel } from "../slices/configSlice";
 import { setDialogMessage, setShowDialog } from "../slices/uiSlice";
 import { ThunkApiType } from "../store";
 import { cancelStream } from "./cancelStream";
+import { drainMessageQueue } from "./messageQueue";
 import { saveCurrentSession } from "./session";
 
 export const streamThunkWrapper = createAsyncThunk<
@@ -37,6 +38,11 @@ export const streamThunkWrapper = createAsyncThunk<
         if (saveCurrentSession.rejected.match(saved)) {
           dispatch(setDialogMessage(<StreamErrorDialog error={saved.error} />));
           dispatch(setShowDialog(true));
+        } else if (
+          !controller.signal.aborted &&
+          getState().session.queue.length
+        ) {
+          void dispatch(drainMessageQueue());
         }
       }
       return;
@@ -48,7 +54,9 @@ export const streamThunkWrapper = createAsyncThunk<
       const { message } = analyzeError(e, selectedModel);
 
       const shouldRetry =
-        isOverloadedErrorMessage(message) && attempt < OVERLOADED_RETRIES;
+        selectedModel !== CODEX_MODEL &&
+        isOverloadedErrorMessage(message) &&
+        attempt < OVERLOADED_RETRIES;
 
       if (shouldRetry) {
         await dispatch(cancelStream());

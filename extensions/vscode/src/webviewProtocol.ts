@@ -84,6 +84,11 @@ export class VsCodeWebviewProtocol
             respond({ done: true, content: response, status: "success" });
           }
         } catch (e: any) {
+          if (msg.messageType === "codex/stream") {
+            // Keep prompts and attached files out of the extension logs.
+            respond({ done: true, error: e.message, status: "error" });
+            return;
+          }
           if (await handleLLMError(e)) {
             // Respond without an error, so the UI doesn't show the error component
             respond({ done: true, status: "error" });

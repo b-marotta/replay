@@ -1,3 +1,4 @@
+import { BuiltInToolNames } from "core/tools/builtIn";
 import { useAppDispatch, useAppSelector } from "../../../../redux/hooks";
 import { selectPendingToolCalls } from "../../../../redux/selectors/selectToolCalls";
 import { callToolById } from "../../../../redux/thunks/callToolById";
@@ -42,9 +43,20 @@ export function PendingToolCallToolbar() {
           key={toolCall.toolCallId}
           className="border-input bg-input flex items-center gap-2 rounded border"
         >
-          <span className="text-description flex-1 truncate text-xs italic">
-            {toolCall.tool?.displayTitle ?? toolCall.toolCall.function.name}
-          </span>
+          {toolCall.toolCall.function.name ===
+            BuiltInToolNames.RunTerminalCommand &&
+          typeof toolCall.parsedArgs?.command === "string" ? (
+            <code
+              title={toolCall.parsedArgs.command}
+              className="text-description line-clamp-2 min-w-0 flex-1 whitespace-pre-wrap break-all pl-1.5 text-xs"
+            >
+              {toolCall.parsedArgs.command}
+            </code>
+          ) : (
+            <span className="text-description flex-1 truncate text-xs italic">
+              {toolCall.tool?.displayTitle ?? toolCall.toolCall.function.name}
+            </span>
+          )}
 
           <div className="flex items-center gap-1">
             <Button

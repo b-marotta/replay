@@ -3,7 +3,7 @@ import { BaseSessionMetadata, ChatMessage, Session } from "core";
 import { NEW_SESSION_TITLE } from "core/util/constants";
 import { renderChatMessage } from "core/util/messageContent";
 import { IIdeMessenger } from "../../context/IdeMessenger";
-import { selectSelectedChatModel } from "../slices/configSlice";
+import { CODEX_MODEL, selectSelectedChatModel } from "../slices/configSlice";
 import { activateSession, startSessionLoad } from "../slices/tabsSlice";
 import {
   deleteSessionMetadata,
@@ -193,7 +193,11 @@ export const saveCurrentSession = createAsyncThunk<
           ?.filter((h) => h.message.role === "assistant")[0]
           ?.message?.content?.toString();
 
-        if (assistantResponse && generateTitle) {
+        if (
+          assistantResponse &&
+          generateTitle &&
+          selectedChatModel !== CODEX_MODEL
+        ) {
           try {
             const result = await extra.ideMessenger.request(
               "chatDescriber/describe",
@@ -240,6 +244,7 @@ export const saveCurrentSession = createAsyncThunk<
       history: session.history,
       mode: session.mode,
       chatModelTitle: selectedChatModel?.title ?? null,
+      codexThreadId: session.codexThreadId,
     };
 
     const result = await dispatch(updateSession(updatedSession));

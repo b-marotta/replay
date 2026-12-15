@@ -4,13 +4,14 @@ import { InputModifiers } from "core";
 
 import { v4 as uuidv4 } from "uuid";
 import { resolveEditorContent } from "../../components/mainInput/TipTapEditor/utils/resolveEditorContent";
-import { selectSelectedChatModel } from "../slices/configSlice";
+import { CODEX_MODEL, selectSelectedChatModel } from "../slices/configSlice";
 import {
   resetNextCodeBlockToApplyIndex,
   submitEditorAndInitAtIndex,
   updateHistoryItemAtIndex,
 } from "../slices/sessionSlice";
 import { createSessionThunk } from "../sessionDispatch";
+import { streamCodex } from "./streamCodex";
 import { streamNormalInput } from "./streamNormalInput";
 import { streamThunkWrapper } from "./streamThunkWrapper";
 import { updateFileSymbolsFromFiles } from "./updateFileSymbols";
@@ -83,6 +84,11 @@ export const streamResponseThunk = createSessionThunk<
             },
           }),
         );
+
+        if (selectedChatModel === CODEX_MODEL) {
+          unwrapResult(await dispatch(streamCodex()));
+          return;
+        }
 
         unwrapResult(
           await dispatch(

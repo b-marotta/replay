@@ -88,6 +88,52 @@ describe("handleApplyStateUpdate", () => {
     };
   });
 
+  it("accepts a completed agent diff only for the opted-in workspace", async () => {
+    const previous = window.workspacePaths;
+    try {
+      window.workspacePaths = ["file:///example"];
+      vi.mocked(findToolCallById).mockReturnValue({
+        ...UNUSED_TOOL_CALL_PARAMS,
+        toolCallId: "tool",
+        status: "calling",
+      });
+      mockGetState.mockReturnValue({
+        session: { history: [] },
+        ui: {
+          toolSettings: {},
+          autoApproveByWorkspace: {
+            [JSON.stringify(window.workspacePaths)]: true,
+          },
+        },
+      });
+      const apply: ApplyState = {
+        streamId: "diff",
+        toolCallId: "tool",
+        status: "done",
+        filepath: "test.txt",
+        numDiffs: 1,
+      };
+      await handleApplyStateUpdate(apply)(
+        mockDispatch,
+        mockGetState,
+        mockExtra,
+      );
+      expect(mockExtra.ideMessenger.post).toHaveBeenCalledWith("acceptDiff", {
+        streamId: "diff",
+        filepath: "test.txt",
+      });
+      window.workspacePaths = ["file:///another"];
+      await handleApplyStateUpdate(apply)(
+        mockDispatch,
+        mockGetState,
+        mockExtra,
+      );
+      expect(mockExtra.ideMessenger.post).toHaveBeenCalledTimes(1);
+    } finally {
+      window.workspacePaths = previous;
+    }
+  });
+
   describe("edit mode handling", () => {
     it("should handle edit mode apply state updates", async () => {
       const applyState: ApplyState = {

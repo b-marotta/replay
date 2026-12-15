@@ -2,7 +2,7 @@
   "name": "replay",
   "icon": "media/icon.png",
   "author": "Continue Dev, Inc",
-  "version": "1.3.40",
+  "version": "1.3.41",
   "repository": {
     "type": "git",
     "url": "https://github.com/b-marotta/replay"
@@ -85,6 +85,18 @@
     "configuration": {
       "title": "Replay",
       "properties": {
+        "replay.codexPath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "codex",
+          "description": "Codex CLI executable used by the Codex (App Server) chat model. Set an absolute path if VS Code cannot find codex on PATH."
+        },
+        "replay.codexModel": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "Model ID for Codex App Server. Leave empty to use the Codex CLI configuration."
+        },
         "continue.telemetryEnabled": {
           "type": "boolean",
           "default": true,

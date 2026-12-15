@@ -1,6 +1,6 @@
 import { ConfigResult, ConfigValidationError } from "@continuedev/config-yaml";
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
-import { BrowserSerializedContinueConfig } from "core";
+import { BrowserSerializedContinueConfig, ModelDescription } from "core";
 import { DEFAULT_CONTEXT_LENGTH } from "core/llm/constants";
 
 export type ConfigState = {
@@ -93,6 +93,14 @@ export const { updateConfig, setConfigResult, setConfigLoading } =
 
 export const { selectUIConfig } = configSlice.selectors;
 
+export const CODEX_MODEL: ModelDescription = {
+  title: "codex://app-server",
+  provider: "codex-app-server",
+  underlyingProviderName: "codex-app-server",
+  model: "codex-app-server",
+  capabilities: { tools: true, uploadImage: true },
+};
+
 type ChatModelState = {
   config: ConfigState;
   session: { chatModelTitle?: string };
@@ -102,6 +110,8 @@ export function selectSelectedChatModel({
   config: { config },
   session,
 }: ChatModelState) {
+  if (session.chatModelTitle === CODEX_MODEL.title && window.ide === "vscode")
+    return CODEX_MODEL;
   const selected = config.selectedModelByRole.chat;
   if (!session.chatModelTitle || selected?.title === session.chatModelTitle)
     return selected;

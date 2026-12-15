@@ -17,6 +17,7 @@ import {
 import { stripImages } from "core/util/messageContent";
 import * as vscode from "vscode";
 
+import { CodexHost } from "../codex/host";
 import { ApplyManager } from "../apply";
 import { VerticalDiffManager } from "../diff/vertical/manager";
 import { addCurrentSelectionToEdit } from "../quickEdit/AddCurrentSelection";
@@ -83,6 +84,16 @@ export class VsCodeMessenger {
     private readonly vsCodeExtension: VsCodeExtension,
   ) {
     /** WEBVIEW ONLY LISTENERS **/
+    const codex = new CodexHost(context.extension.packageJSON.version);
+    context.subscriptions.push(codex);
+    this.onWebview("codex/settings", () => {
+      void vscode.commands.executeCommand(
+        "workbench.action.openSettings",
+        "replay.codex",
+      );
+    });
+    this.onWebview("codex/stream", (message) => codex.stream(message));
+
     this.onWebview("showFile", (msg) => {
       this.ide.openFile(msg.data.filepath);
     });
@@ -261,6 +272,7 @@ export class VsCodeMessenger {
     /** PASS THROUGH FROM WEBVIEW TO CORE AND BACK **/
     WEBVIEW_TO_CORE_PASS_THROUGH.forEach((messageType) => {
       this.onWebview(messageType, async (msg) => {
+        if (messageType === "abort" && codex.abort(msg.messageId)) return;
         return await this.inProcessMessenger.externalRequest(
           messageType,
           msg.data,

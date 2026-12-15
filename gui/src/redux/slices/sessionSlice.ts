@@ -15,6 +15,7 @@ import {
   ContextItem,
   ContextItemWithId,
   FileSymbolMap,
+  InputModifiers,
   McpUiState,
   MessageModes,
   PromptLog,
@@ -200,8 +201,17 @@ export type ChatHistoryItemWithMessageId = ChatHistoryItem & {
   message: ChatMessage & { id: string };
 };
 
+export interface QueuedMessage {
+  id: string;
+  editorState: JSONContent;
+  modifiers: InputModifiers;
+}
+
 export type SessionState = {
+  queue: QueuedMessage[];
+  queueEdit?: { id: string; draft: JSONContent };
   chatModelTitle?: string;
+  codexThreadId?: string;
   draft?: JSONContent;
   pendingDialog?: JSX.Element;
   lastSessionId?: string;
@@ -232,6 +242,7 @@ export const INITIAL_SESSION_STATE: SessionState = {
   isSessionMetadataLoading: false,
   allSessionMetadata: [],
   history: [],
+  queue: [],
   isStreaming: false,
   title: NEW_SESSION_TITLE,
   id: uuidv4(),
@@ -271,6 +282,32 @@ export const sessionSlice = createSlice({
         lastMessage.reasoning.active = false;
         lastMessage.reasoning.endAt = Date.now();
       }
+    },
+    enqueueMessage: (state, { payload }: PayloadAction<QueuedMessage>) => {
+      state.queue.push(payload);
+    },
+    removeQueuedMessage: (state, { payload }: PayloadAction<string>) => {
+      state.queue = state.queue.filter((item) => item.id !== payload);
+    },
+    beginQueueEdit: (
+      state,
+      { payload }: PayloadAction<{ id: string; draft: JSONContent }>,
+    ) => {
+      if (
+        !state.queueEdit &&
+        state.queue.some((item) => item.id === payload.id)
+      )
+        state.queueEdit = payload;
+    },
+    finishQueueEdit: (
+      state,
+      { payload }: PayloadAction<JSONContent | undefined>,
+    ) => {
+      const item = state.queue.find(
+        (message) => message.id === state.queueEdit?.id,
+      );
+      if (item && payload) item.editorState = payload;
+      state.queueEdit = undefined;
     },
     setActive: (state) => {
       state.isStreaming = true;
@@ -323,7 +360,8 @@ export const sessionSlice = createSlice({
         const lastMsg = state.history[lastUserOrToolIdx];
         const lastRole = lastMsg.message.role as "user" | "tool";
         if (lastRole === "user") {
-          state.mainEditorContentTrigger = lastMsg.editorState;
+          if (!state.queueEdit && !state.queue.length)
+            state.mainEditorContentTrigger = lastMsg.editorState;
           state.history = state.history.slice(0, lastUserOrToolIdx);
         } else {
           state.history = state.history.slice(0, lastUserOrToolIdx + 1);
@@ -370,6 +408,7 @@ export const sessionSlice = createSlice({
       const { index, editorState } = payload;
 
       if (state.history.length && index < state.history.length) {
+        state.codexThreadId = undefined;
         // Resubmission - update input message, truncate history after resubmit with new empty response message
         if (index % 2 === 1) {
           console.warn(
@@ -426,6 +465,7 @@ export const sessionSlice = createSlice({
       const { index } = payload;
 
       if (state.history.length && index < state.history.length) {
+        state.codexThreadId = undefined;
         state.codeBlockApplyStates.curIndex = 0;
         state.history = state.history.slice(0, index + 1).concat({
           message: {
@@ -441,6 +481,7 @@ export const sessionSlice = createSlice({
       }
     },
     deleteMessage: (state, action: PayloadAction<number>) => {
+      state.codexThreadId = undefined;
       // Deletes the current assistant message and the previous user message
       state.history.splice(action.payload - 1, 2);
       state.inlineErrorMessage = undefined;
@@ -699,6 +740,7 @@ export const sessionSlice = createSlice({
         title: payload?.title ?? NEW_SESSION_TITLE,
         mode: payload?.mode ?? state.mode,
         chatModelTitle: payload?.chatModelTitle ?? state.chatModelTitle,
+        codexThreadId: payload?.codexThreadId,
         hasReasoningEnabled: state.hasReasoningEnabled,
         streamAborter: new AbortController(),
         allSessionMetadata: state.allSessionMetadata,
@@ -706,7 +748,12 @@ export const sessionSlice = createSlice({
       };
     },
     setChatModelTitle: (state, action: PayloadAction<string>) => {
+      if (state.chatModelTitle !== action.payload)
+        state.codexThreadId = undefined;
       state.chatModelTitle = action.payload;
+    },
+    setCodexThreadId: (state, action: PayloadAction<string | undefined>) => {
+      state.codexThreadId = action.payload;
     },
     setDraft: (state, action: PayloadAction<JSONContent | undefined>) => {
       state.draft = action.payload;
@@ -1058,10 +1105,15 @@ export const {
   streamUpdate,
   newSession,
   setChatModelTitle,
+  setCodexThreadId,
   setDraft,
   updateSessionTitle,
   addHighlightedCode,
   addPromptCompletionPair,
+  enqueueMessage,
+  removeQueuedMessage,
+  beginQueueEdit,
+  finishQueueEdit,
   setActive,
   submitEditorAndInitAtIndex,
   truncateHistoryToMessage,

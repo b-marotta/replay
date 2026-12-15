@@ -13,6 +13,7 @@ import {
 } from "../../redux/slices/tabsSlice";
 import { AppDispatch, RootState } from "../../redux/store";
 import { loadSession } from "../../redux/thunks/session";
+import Spinner from "../gui/Spinner";
 import { varWithFallback } from "../../styles/theme";
 
 // Haven't set up theme colors for tabs yet
@@ -231,11 +232,15 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
             }}
           >
             <TabTitle title={title}>
-              {running
-                ? "● "
-                : sessionFor(tab.sessionId)?.pendingDialog
-                  ? "! "
-                  : ""}
+              {running ? (
+                <span className="mr-1">
+                  <Spinner />
+                </span>
+              ) : sessionFor(tab.sessionId)?.pendingDialog ? (
+                "! "
+              ) : (
+                ""
+              )}
               {title}
             </TabTitle>
             <CloseButton

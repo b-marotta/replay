@@ -2,7 +2,7 @@ import { setChatModelTitle } from "../slices/sessionSlice";
 import { ModelRole } from "@continuedev/config-yaml";
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import { ProfileDescription } from "core/config/ProfileLifecycleManager";
-import { updateConfig } from "../slices/configSlice";
+import { CODEX_MODEL, updateConfig } from "../slices/configSlice";
 import { ThunkApiType } from "../store";
 
 export const updateSelectedModelByRole = createAsyncThunk<
@@ -19,6 +19,15 @@ export const updateSelectedModelByRole = createAsyncThunk<
     { role, modelTitle, selectedProfile },
     { dispatch, extra, getState },
   ) => {
+    if (
+      role === "chat" &&
+      modelTitle === CODEX_MODEL.title &&
+      window.ide === "vscode"
+    ) {
+      if (!getState().session.isStreaming)
+        dispatch(setChatModelTitle(modelTitle));
+      return;
+    }
     if (!selectedProfile) {
       return;
     }

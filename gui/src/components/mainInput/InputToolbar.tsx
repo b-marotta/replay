@@ -12,6 +12,7 @@ import {
 import { memo, useContext, useRef } from "react";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
+import { selectQueueBusy } from "../../redux/thunks/messageQueue";
 import { selectUseActiveFile } from "../../redux/selectors";
 import { selectSelectedChatModel } from "../../redux/slices/configSlice";
 import { setHasReasoningEnabled } from "../../redux/slices/sessionSlice";
@@ -57,6 +58,16 @@ function InputToolbar(props: InputToolbarProps) {
   const hasReasoningEnabled = useAppSelector(
     (store) => store.session.hasReasoningEnabled,
   );
+  const editingQueue = useAppSelector((state) => !!state.session.queueEdit);
+  const busy = useAppSelector(selectQueueBusy);
+  const action =
+    props.isMainInput && !isInEdit
+      ? editingQueue
+        ? "Save"
+        : busy
+          ? "Queue"
+          : undefined
+      : undefined;
   const isEnterDisabled =
     props.disabled || (isInEdit && codeToEdit.length === 0);
 
@@ -221,7 +232,7 @@ function InputToolbar(props: InputToolbarProps) {
               </span>
             </HoverItem>
           )}
-          <ToolTip place="top" content="Send (⏎)">
+          <ToolTip place="top" content={`${action ?? "Send"} (⏎)`}>
             <Button
               variant={props.isMainInput ? "primary" : "secondary"}
               size="sm"
@@ -239,9 +250,9 @@ function InputToolbar(props: InputToolbarProps) {
               disabled={isEnterDisabled}
             >
               <span className="hidden md:inline">
-                ⏎ {props.toolbarOptions?.enterText ?? "Enter"}
+                ⏎ {action ?? props.toolbarOptions?.enterText ?? "Enter"}
               </span>
-              <span className="md:hidden">⏎</span>
+              <span className="md:hidden">{action ?? "⏎"}</span>
             </Button>
           </ToolTip>
         </div>

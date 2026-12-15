@@ -8,12 +8,28 @@ import {
   ApplyToFilePayload,
   HighlightedCodePayload,
   MessageContent,
+  MessageModes,
   RangeInFileWithContents,
   SetCodeToEditPayload,
   ShowFilePayload,
 } from "../";
 
+export interface CodexRequest {
+  sessionTitle: string;
+  autoApprove?: boolean;
+  threadId?: string;
+  mode: MessageModes;
+  text: string;
+  images: string[];
+}
+
+export type CodexEvent =
+  | { type: "thread"; threadId: string }
+  | { type: "text"; text: string };
+
 export type ToIdeFromWebviewProtocol = ToIdeFromWebviewOrCoreProtocol & {
+  "codex/settings": [undefined, void];
+  "codex/stream": [CodexRequest, AsyncGenerator<CodexEvent, void>];
   openUrl: [string, void];
   applyToFile: [ApplyToFilePayload, void];
   overwriteFile: [{ filepath: string; prevFileContent: string | null }, void];

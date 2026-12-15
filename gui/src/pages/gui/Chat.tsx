@@ -41,6 +41,15 @@ import { streamEditThunk } from "../../redux/thunks/edit";
 import { loadLastSession } from "../../redux/thunks/session";
 import { streamResponseThunk } from "../../redux/thunks/streamResponse";
 import { isJetBrains, isMetaEquivalentKeyPressed } from "../../util";
+import { MessageQueue } from "../../components/mainInput/MessageQueue";
+import {
+  drainMessageQueue,
+  queueMessage,
+  selectQueueBusy,
+} from "../../redux/thunks/messageQueue";
+import { finishQueueEdit } from "../../redux/slices/sessionSlice";
+import { groupActivity } from "./ToolCallDiv/activity";
+import { ActivityGroup } from "./ToolCallDiv/ActivityGroup";
 import { ToolCallDiv } from "./ToolCallDiv";
 
 import { useStore } from "react-redux";
@@ -165,7 +174,21 @@ export function Chat() {
       editorToClearOnSend?: Editor,
     ) => {
       const stateSnapshot = reduxStore.getState();
-      if (stateSnapshot.session.isStreaming) return;
+      const { session } = stateSnapshot;
+      if (index === undefined && !session.isInEdit) {
+        if (session.queueEdit) {
+          dispatch(finishQueueEdit(editorState));
+          editorToClearOnSend?.commands.setContent(session.queueEdit.draft);
+          void dispatch(drainMessageQueue());
+          return;
+        }
+        if (selectQueueBusy(stateSnapshot) || session.queue.length) {
+          void dispatch(queueMessage({ editorState, modifiers }));
+          editorToClearOnSend?.commands.clearContent();
+          return;
+        }
+      }
+      if (session.isStreaming) return;
       const latestPendingToolCalls = selectPendingToolCalls(stateSnapshot);
       const latestPendingApplyStates = selectDoneApplyStates(stateSnapshot);
       const isCurrentlyInEdit = stateSnapshot.session.isInEdit;
@@ -249,6 +272,7 @@ export function Chat() {
     [history],
   );
 
+  const activity = useMemo(() => groupActivity(history), [history]);
   const renderChatHistoryItem = useCallback(
     (item: ChatHistoryItemWithMessageId, index: number) => {
       const {
@@ -285,6 +309,8 @@ export function Chat() {
       }
 
       if (message.role === "assistant") {
+        const group = activity.get(index);
+        if (group && !group.length) return null;
         return (
           <>
             {/* Always render assistant content through normal path */}
@@ -310,11 +336,15 @@ export function Chat() {
               </TimelineItem>
             </div>
 
-            {toolCallStates && (
-              <ToolCallDiv
-                toolCallStates={toolCallStates}
-                historyIndex={index}
-              />
+            {group ? (
+              <ActivityGroup items={group} />
+            ) : (
+              toolCallStates && (
+                <ToolCallDiv
+                  toolCallStates={toolCallStates}
+                  historyIndex={index}
+                />
+              )
             )}
           </>
         );
@@ -360,7 +390,7 @@ export function Chat() {
         </div>
       );
     },
-    [sendInput, isLastUserInput, history, stepsOpen, isStreaming],
+    [sendInput, isLastUserInput, history, stepsOpen, isStreaming, activity],
   );
 
   const showScrollbar = showChatScrollbar ?? window.innerHeight > 5000;
@@ -376,9 +406,8 @@ export function Chat() {
       >
         <DeprecationBanner dismissable={true} />
         {highlights}
-        {history
-          .filter((item) => item.message.role !== "system")
-          .map((item, index: number) => (
+        {history.map((item, index) =>
+          item.message.role === "system" ? null : (
             <div
               key={item.message.id}
               style={{
@@ -395,9 +424,11 @@ export function Chat() {
               </ErrorBoundary>
               {index === history.length - 1 && <InlineErrorMessage />}
             </div>
-          ))}
+          ),
+        )}
       </StepsDiv>
       <div className={"relative shrink-0"}>
+        {!isInEdit && <MessageQueue />}
         <ContinueInputBox
           isMainInput
           isLastUserInput={false}

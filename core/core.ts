@@ -1365,8 +1365,6 @@ export class Core {
 
     const { name, query, fullInput, selectedCode } = msg.data;
 
-    const llm = resolveChatModel(config, msg.data.title);
-
     const provider = config.contextProviders?.find(
       (provider) => provider.description.title === name,
     );
@@ -1377,7 +1375,11 @@ export class Core {
     try {
       const items = await provider.getContextItems(query, {
         config,
-        llm,
+        // File and selection providers also work with host-native backends.
+        // Only resolve a Continue model when a provider actually needs one.
+        get llm() {
+          return resolveChatModel(config, msg.data.title);
+        },
         embeddingsProvider: config.selectedModelByRole.embed,
         fullInput,
         ide: this.ide,

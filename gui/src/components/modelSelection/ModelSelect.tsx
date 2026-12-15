@@ -1,4 +1,7 @@
-import { selectSelectedChatModel } from "../../redux/slices/configSlice";
+import {
+  CODEX_MODEL,
+  selectSelectedChatModel,
+} from "../../redux/slices/configSlice";
 import {
   ArrowPathIcon,
   ChevronDownIcon,
@@ -6,8 +9,9 @@ import {
   CubeIcon,
   PlusIcon,
 } from "@heroicons/react/24/outline";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useAuth } from "../../context/Auth";
 import { AddModelForm } from "../../forms/AddModelForm";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
@@ -41,6 +45,7 @@ interface Option {
 }
 
 function modelSelectTitle(model: any): string {
+  if (model === CODEX_MODEL) return "Codex (App Server)";
   if (model?.title) return model?.title;
   if (model?.model !== undefined && model?.model.trim() !== "") {
     if (model?.class_name) {
@@ -68,6 +73,8 @@ function ModelOption({
 }: ModelOptionProps) {
   const navigate = useNavigate();
 
+  const ideMessenger = useContext(IdeMessengerContext);
+
   function handleOptionClick(e: any) {
     if (showMissingApiKeyMsg) {
       e.preventDefault();
@@ -77,6 +84,10 @@ function ModelOption({
 
   function handleConfigureClick(e: React.MouseEvent) {
     e.stopPropagation();
+    if (option.value === CODEX_MODEL.title) {
+      ideMessenger.post("codex/settings", undefined);
+      return;
+    }
     navigate(CONFIG_ROUTES.MODELS);
   }
 
@@ -133,6 +144,13 @@ function ModelSelect() {
 
   const chatModel = useAppSelector(selectSelectedChatModel);
   const streaming = useAppSelector((state) => state.session.isStreaming);
+  const chatOptions = useMemo(
+    () =>
+      !isInEdit && window.ide === "vscode"
+        ? [...config.modelsByRole.chat, CODEX_MODEL]
+        : config.modelsByRole.chat,
+    [config.modelsByRole.chat, isInEdit],
+  );
   let selectedModel = null;
   let allModels = null;
   if (isInEdit) {
@@ -140,10 +158,13 @@ function ModelSelect() {
     selectedModel = config.selectedModelByRole.edit;
   }
   if (!selectedModel) {
-    selectedModel = chatModel;
+    selectedModel =
+      isInEdit && chatModel === CODEX_MODEL
+        ? config.selectedModelByRole.chat
+        : chatModel;
   }
   if (!allModels || allModels.length === 0) {
-    allModels = config.modelsByRole.chat;
+    allModels = chatOptions;
   }
 
   // Sort so that options without an API key are at the end

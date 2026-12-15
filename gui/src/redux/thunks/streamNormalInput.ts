@@ -33,6 +33,7 @@ import {
 } from "../selectors/selectToolCalls";
 import { getBaseSystemMessage } from "../util/getBaseSystemMessage";
 import { callToolById } from "./callToolById";
+import { selectAutoApprove } from "../slices/uiSlice";
 import { evaluateToolPolicies } from "./evaluateToolPolicies";
 import { preprocessToolCalls } from "./preprocessToolCallArgs";
 import { streamResponseAfterToolCall } from "./streamResponseAfterToolCall";
@@ -324,7 +325,9 @@ export const streamNormalInput = createSessionThunk<
       activeTools,
       generatedCalls3,
       toolPolicies,
+      selectAutoApprove(state3),
     );
+    if (streamAborter.signal.aborted) return;
     const autoApprovedPolicies = policies.filter(
       ({ policy }) => policy === "allowedWithoutPermission",
     );
@@ -362,7 +365,7 @@ export const streamNormalInput = createSessionThunk<
         );
       }
 
-      dispatch(setInactive());
+      if (!streamAborter.signal.aborted) dispatch(setInactive());
     } else {
       // auto stream cases increase thunk depth by 1 for debugging
       const state4 = getState();

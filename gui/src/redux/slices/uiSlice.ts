@@ -24,6 +24,7 @@ type UIState = {
   isExploreDialogOpen: boolean;
   hasDismissedExploreDialog: boolean;
   shouldAddFileForEditing: boolean;
+  autoApproveByWorkspace: Record<string, boolean>;
   toolSettings: ToolPolicies;
   toolGroupSettings: ToolGroupPolicies;
   ruleSettings: RulePolicies;
@@ -43,6 +44,7 @@ export const DEFAULT_UI_SLICE: UIState = {
     getLocalStorage(LocalStorageKey.HasDismissedExploreDialog) ?? false,
   shouldAddFileForEditing: false,
   ttsActive: false,
+  autoApproveByWorkspace: {},
   toolSettings: {},
   toolGroupSettings: {
     [BUILT_IN_GROUP_NAME]: "include",
@@ -50,6 +52,16 @@ export const DEFAULT_UI_SLICE: UIState = {
   ruleSettings: {},
   reasoningSettings: {},
 };
+
+export function approvalWorkspace() {
+  const paths = window.workspacePaths;
+  return paths?.length ? JSON.stringify(paths) : undefined;
+}
+
+export function selectAutoApprove({ ui }: { ui: UIState }) {
+  const key = approvalWorkspace();
+  return !!key && ui.autoApproveByWorkspace?.[key] === true;
+}
 
 export const uiSlice = createSlice({
   name: "ui",
@@ -80,6 +92,14 @@ export const uiSlice = createSlice({
     addTool: (state, action: PayloadAction<Tool>) => {
       state.toolSettings[action.payload.function.name] =
         action.payload.defaultToolPolicy ?? DEFAULT_TOOL_SETTING;
+    },
+    setAutoApprove: (
+      state,
+      { payload }: PayloadAction<{ workspace: string; enabled: boolean }>,
+    ) => {
+      if (payload.enabled)
+        state.autoApproveByWorkspace[payload.workspace] = true;
+      else delete state.autoApproveByWorkspace[payload.workspace];
     },
     setToolPolicy: (
       state,
@@ -158,6 +178,7 @@ export const {
   setShowDialog,
   setIsExploreDialogOpen,
   toggleToolSetting,
+  setAutoApprove,
   setToolPolicy,
   clearToolPolicy,
   toggleToolGroupSetting,

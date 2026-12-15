@@ -124,6 +124,9 @@ export class HistoryManager {
     if (session.chatModelTitle !== undefined) {
       orderedSession.chatModelTitle = session.chatModelTitle;
     }
+    if (session.codexThreadId) {
+      orderedSession.codexThreadId = session.codexThreadId;
+    }
     if (session.usage !== undefined) {
       orderedSession.usage = session.usage;
     }

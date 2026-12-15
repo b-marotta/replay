@@ -8,6 +8,7 @@ import FunctionSpecificToolCallDiv from "./FunctionSpecificToolCallDiv";
 import { GroupedToolCallHeader } from "./GroupedToolCallHeader";
 import { McpAppRenderer } from "./MCPAppRenderer";
 import { SimpleToolCallUI } from "./SimpleToolCallUI";
+import { TerminalActivity } from "./TerminalActivity";
 import { ToolCallDisplay } from "./ToolCallDisplay";
 import { getIconByName, getStatusIcon } from "./utils";
 
@@ -60,6 +61,10 @@ export function ToolCallDiv({
       );
     }
 
+    if (functionName === BuiltInToolNames.RunTerminalCommand) {
+      return <TerminalActivity call={toolCallState} />;
+    }
+
     if (icon) {
       return (
         <SimpleToolCallUI
@@ -77,8 +82,7 @@ export function ToolCallDiv({
     // But we'd need a nicer place to put the truncate button and the X icon when tool call fails
     if (
       functionName === BuiltInToolNames.SingleFindAndReplace ||
-      functionName === BuiltInToolNames.MultiEdit ||
-      functionName === BuiltInToolNames.RunTerminalCommand
+      functionName === BuiltInToolNames.MultiEdit
     ) {
       return (
         <div className="flex flex-col px-1">

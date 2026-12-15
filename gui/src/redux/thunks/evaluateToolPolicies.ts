@@ -22,11 +22,6 @@ async function evaluateToolPolicy(
   toolCallState: ToolCallState,
   toolPolicies: ToolPolicies,
 ): Promise<EvaluatedPolicy> {
-  // allow edit tool calls without permission
-  if (isEditTool(toolCallState.toolCall.function.name)) {
-    return { policy: "allowedWithoutPermission", toolCallState };
-  }
-
   const basePolicy =
     toolPolicies[toolCallState.toolCall.function.name] ??
     activeTools.find(
@@ -35,6 +30,10 @@ async function evaluateToolPolicy(
     DEFAULT_TOOL_SETTING;
 
   const toolName = toolCallState.toolCall.function.name;
+  if (basePolicy === "disabled") return { policy: "disabled", toolCallState };
+  // Edits are approved separately when the diff is ready.
+  if (isEditTool(toolName))
+    return { policy: "allowedWithoutPermission", toolCallState };
   const result = await ideMessenger.request("tools/evaluatePolicy", {
     toolName,
     basePolicy,
@@ -53,9 +52,6 @@ async function evaluateToolPolicy(
 
   // Ensure dynamic policy cannot be more lenient than base policy
   // Policy hierarchy (most restrictive to least): disabled > allowedWithPermission > allowedWithoutPermission
-  if (basePolicy === "disabled") {
-    return { policy: "disabled", displayValue, toolCallState }; // Cannot override disabled
-  }
   if (
     basePolicy === "allowedWithPermission" &&
     dynamicPolicy === "allowedWithoutPermission"
@@ -77,16 +73,26 @@ export async function evaluateToolPolicies(
   activeTools: Tool[],
   generatedToolCalls: ToolCallState[],
   toolPolicies: ToolPolicies,
+  autoApprove = false,
 ): Promise<EvaluatedPolicy[]> {
   // Check if ALL tool calls are auto-approved using dynamic evaluation
   const policyResults = await Promise.all(
     generatedToolCalls.map((toolCallState) =>
-      evaluateToolPolicy(
-        ideMessenger,
-        activeTools,
-        toolCallState,
-        toolPolicies,
-      ),
+      autoApprove &&
+      !activeTools.some(
+        (tool) => tool.function.name === toolCallState.toolCall.function.name,
+      )
+        ? {
+            policy: "disabled" as const,
+            toolCallState,
+            displayValue: undefined,
+          }
+        : evaluateToolPolicy(
+            ideMessenger,
+            activeTools,
+            toolCallState,
+            toolPolicies,
+          ),
     ),
   );
 
@@ -117,5 +123,10 @@ export async function evaluateToolPolicies(
     );
   }
 
-  return policyResults;
+  // Never promote an explicit deny or an unsuccessful policy evaluation.
+  return policyResults.map((result) =>
+    autoApprove && result.policy === "allowedWithPermission"
+      ? { ...result, policy: "allowedWithoutPermission" as const }
+      : result,
+  );
 }

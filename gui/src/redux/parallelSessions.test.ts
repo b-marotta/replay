@@ -3,13 +3,33 @@ import { serializeTool } from "core/tools";
 import { grepSearchTool } from "core/tools/definitions";
 import { describe, expect, it, vi } from "vitest";
 import { MockIdeMessenger } from "../context/MockIdeMessenger";
-import { selectSelectedChatModel, updateConfig } from "./slices/configSlice";
-import { newSession, setMode, setChatModelTitle } from "./slices/sessionSlice";
+import {
+  CODEX_MODEL,
+  selectSelectedChatModel,
+  updateConfig,
+} from "./slices/configSlice";
+import {
+  deleteMessage,
+  newSession,
+  setMode,
+  setChatModelTitle,
+} from "./slices/sessionSlice";
 import { activateSession } from "./slices/tabsSlice";
 import { setToolPolicy } from "./slices/uiSlice";
 import { setupStore } from "./store";
 import { loadSession } from "./thunks/session";
 import { cancelStream } from "./thunks/cancelStream";
+import { updateSelectedModelByRole } from "./thunks/updateSelectedModelByRole";
+import {
+  queueMessage,
+  sendQueuedNow,
+  drainMessageQueue,
+} from "./thunks/messageQueue";
+import {
+  beginQueueEdit,
+  finishQueueEdit,
+  removeQueuedMessage,
+} from "./slices/sessionSlice";
 import { streamResponseThunk } from "./thunks/streamResponse";
 
 function gate() {
@@ -36,6 +56,11 @@ const grep = serializeTool(grepSearchTool);
 
 function setup() {
   const ideMessenger = new MockIdeMessenger();
+  ideMessenger.responseHandlers["llm/compileChat"] = async ({ messages }) => ({
+    compiledChatMessages: messages,
+    didPrune: false,
+    contextPercentage: 0.5,
+  });
   const store = setupStore({ ideMessenger });
   const config = store.getState().config.config;
   store.dispatch(
@@ -68,6 +93,136 @@ function setup() {
 }
 
 describe("parallel sessions with the production store", () => {
+  const input = (text: string) => ({
+    editorState: {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+    },
+    modifiers: { noContext: true, useCodebase: false },
+  });
+
+  it("drains the background FIFO once, preserving edits, deletions and the active draft", async () => {
+    const { store, ideMessenger, send, saved } = setup();
+    const first = store.getState().session.id;
+    const block = gate();
+    const requests: string[] = [];
+    ideMessenger.llmStreamChat = async function* ({ messages }) {
+      requests.push(JSON.stringify(messages.at(-1)));
+      if (requests.length === 1) await block.wait;
+      yield [{ role: "assistant", content: "answer" }];
+      return undefined;
+    };
+    const run = send("one");
+    for (const text of ["old", "remove", "last"])
+      await store.dispatch(queueMessage(input(text)));
+    const [edit, remove] = store.getState().session.queue;
+    store.dispatch(
+      beginQueueEdit({ id: edit.id, draft: input("draft").editorState }),
+    );
+    store.dispatch(removeQueuedMessage(remove.id));
+    block.release();
+    await run;
+    expect(requests).toHaveLength(1);
+    store.dispatch(finishQueueEdit(input("edited").editorState));
+    void store.dispatch(drainMessageQueue());
+    store.dispatch(newSession());
+    await vi.waitFor(() => expect(saved.get(first)?.history).toHaveLength(6));
+    expect(requests).toEqual(
+      ["one", "edited", "last"].map((text) => expect.stringContaining(text)),
+    );
+    expect(store.getState().tabs.background[first].queue).toEqual([]);
+    expect(store.getState().session.history).toEqual([]);
+  });
+
+  it("sends a priority message immediately, ignoring late tokens from the interrupted response", async () => {
+    const { store, ideMessenger, send } = setup();
+    const block = gate();
+    const requests: string[] = [];
+    ideMessenger.llmStreamChat = async function* ({ messages }, signal) {
+      requests.push(JSON.stringify(messages.at(-1)));
+      if (requests.length === 1) {
+        yield [{ role: "assistant", content: "partial" }];
+        await block.wait;
+        expect(signal.aborted).toBe(true);
+        yield [{ role: "assistant", content: "stale" }];
+      } else yield [{ role: "assistant", content: "fresh" }];
+      return undefined;
+    };
+    const run = send("first");
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    await store.dispatch(queueMessage(input("second")));
+    await store.dispatch(queueMessage(input("priority")));
+    await store.dispatch(sendQueuedNow(store.getState().session.queue[1].id));
+    await vi.waitFor(() => expect(requests).toHaveLength(3));
+    block.release();
+    await run;
+    expect(requests).toEqual(
+      ["first", "priority", "second"].map((text) =>
+        expect.stringContaining(text),
+      ),
+    );
+    expect(JSON.stringify(store.getState().session.history)).not.toContain(
+      "stale",
+    );
+  });
+
+  it("resumes only the selected Codex tab without changing the configured provider", async () => {
+    const previousIde = window.ide;
+    window.ide = "vscode";
+    try {
+      const { store, ideMessenger, saved, send } = setup();
+      const first = store.getState().session.id;
+      const stream = vi.fn(async function* () {
+        yield [
+          { type: "thread", threadId: "native-id" },
+          { type: "text", text: "answer" },
+        ];
+      });
+      ideMessenger.streamRequest = stream as typeof ideMessenger.streamRequest;
+      const localStream = vi.spyOn(ideMessenger, "llmStreamChat");
+      await store.dispatch(
+        updateSelectedModelByRole({
+          role: "chat",
+          modelTitle: CODEX_MODEL.title,
+          selectedProfile: null,
+        }),
+      );
+      expect(store.getState().config.config.selectedModelByRole.chat).toEqual(
+        local,
+      );
+      await send("alpha");
+      expect(saved.get(first)).toMatchObject({
+        codexThreadId: "native-id",
+        chatModelTitle: CODEX_MODEL.title,
+        title: "alpha",
+      });
+      store.dispatch(newSession());
+      expect(store.getState().session.codexThreadId).toBeUndefined();
+      store.dispatch(activateSession(first));
+      await send("beta");
+      expect(stream).toHaveBeenLastCalledWith(
+        "codex/stream",
+        expect.objectContaining({ threadId: "native-id", text: "beta" }),
+        expect.anything(),
+      );
+      store.dispatch(deleteMessage(3));
+      await send("replacement");
+      expect(stream).toHaveBeenLastCalledWith(
+        "codex/stream",
+        expect.objectContaining({
+          threadId: undefined,
+          text: expect.stringContaining("user: alpha"),
+        }),
+        expect.anything(),
+      );
+      expect(localStream).not.toHaveBeenCalled();
+      store.dispatch(setChatModelTitle(local.title));
+      expect(store.getState().session.codexThreadId).toBeUndefined();
+    } finally {
+      window.ide = previousIde;
+    }
+  });
+
   it("isolates overlapping streams, model choices, titles and persisted histories", async () => {
     const { store, ideMessenger, saved, send } = setup();
     const a = gate(),
