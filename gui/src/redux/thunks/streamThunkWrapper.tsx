@@ -23,19 +23,25 @@ export const streamThunkWrapper = createAsyncThunk<
   ThunkApiType
 >("chat/streamWrapper", async (runStream, { dispatch, getState }) => {
   for (let attempt = 0; attempt <= OVERLOADED_RETRIES; attempt++) {
+    const controller = getState().session.streamAborter;
     try {
       await runStream();
       const state = getState();
       if (!state.session.isInEdit) {
-        await dispatch(
+        const saved = await dispatch(
           saveCurrentSession({
             openNewSession: false,
             generateTitle: true,
           }),
         );
+        if (saveCurrentSession.rejected.match(saved)) {
+          dispatch(setDialogMessage(<StreamErrorDialog error={saved.error} />));
+          dispatch(setShowDialog(true));
+        }
       }
       return;
     } catch (e) {
+      if (controller.signal.aborted) return;
       // Get the selected model from the state for error analysis
       const state = getState();
       const selectedModel = selectSelectedChatModel(state);
@@ -46,9 +52,15 @@ export const streamThunkWrapper = createAsyncThunk<
 
       if (shouldRetry) {
         await dispatch(cancelStream());
+        const retryController = getState().session.streamAborter;
         const delayMs = OVERLOADED_DELAY_MS * 2 ** attempt;
         await new Promise((resolve) => setTimeout(resolve, delayMs));
-        await dispatch(cancelStream());
+        if (
+          retryController.signal.aborted ||
+          getState().session.isStreaming ||
+          getState().session.streamAborter !== retryController
+        )
+          return;
       } else {
         await dispatch(cancelStream());
         dispatch(setDialogMessage(<StreamErrorDialog error={e} />));

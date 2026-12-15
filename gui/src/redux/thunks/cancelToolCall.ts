@@ -1,10 +1,8 @@
-import { createAsyncThunk } from "@reduxjs/toolkit";
-
 import {
   cancelToolCall as cancelToolCallAction,
   updateToolCallOutput,
 } from "../slices/sessionSlice";
-import { ThunkApiType } from "../store";
+import { createSessionThunk } from "../sessionDispatch";
 
 import { streamResponseAfterToolCall } from "./streamResponseAfterToolCall";
 
@@ -13,10 +11,9 @@ If the tool call is optional or non-critical to the main goal, skip it and conti
 If the tool call is essential, try an alternative approach.
 If no alternatives exist, offer to pause here.`;
 
-export const cancelToolCallThunk = createAsyncThunk<
+export const cancelToolCallThunk = createSessionThunk<
   void,
-  { toolCallId: string },
-  ThunkApiType
+  { toolCallId: string }
 >("chat/cancelToolCall", async ({ toolCallId }, { dispatch, getState }) => {
   const state = getState();
   const continueAfterToolRejection =

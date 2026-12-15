@@ -1,4 +1,4 @@
-import { createAsyncThunk, unwrapResult } from "@reduxjs/toolkit";
+import { unwrapResult } from "@reduxjs/toolkit";
 import { JSONContent } from "@tiptap/core";
 import { InputModifiers } from "core";
 
@@ -10,22 +10,22 @@ import {
   submitEditorAndInitAtIndex,
   updateHistoryItemAtIndex,
 } from "../slices/sessionSlice";
-import { ThunkApiType } from "../store";
+import { createSessionThunk } from "../sessionDispatch";
 import { streamNormalInput } from "./streamNormalInput";
 import { streamThunkWrapper } from "./streamThunkWrapper";
 import { updateFileSymbolsFromFiles } from "./updateFileSymbols";
 
-export const streamResponseThunk = createAsyncThunk<
+export const streamResponseThunk = createSessionThunk<
   void,
   {
     editorState: JSONContent;
     modifiers: InputModifiers;
     index?: number;
-  },
-  ThunkApiType
+  }
 >(
   "chat/streamResponse",
   async ({ editorState, modifiers, index }, { dispatch, extra, getState }) => {
+    if (getState().session.isStreaming) return;
     await dispatch(
       streamThunkWrapper(async () => {
         const state = getState();
@@ -60,6 +60,7 @@ export const streamResponseThunk = createAsyncThunk<
           getState,
         });
 
+        if (state.session.streamAborter.signal.aborted) return;
         // symbols for both context items AND selected codeblocks
         const filesForSymbols = [
           ...selectedContextItems
@@ -89,6 +90,7 @@ export const streamResponseThunk = createAsyncThunk<
               legacySlashCommandData: legacyCommandWithInput
                 ? {
                     command: legacyCommandWithInput.command,
+                    sessionId: state.session.id,
                     contextItems: selectedContextItems,
                     historyIndex: inputIndex,
                     input: legacyCommandWithInput.input,

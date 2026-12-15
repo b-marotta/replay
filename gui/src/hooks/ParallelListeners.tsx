@@ -1,9 +1,16 @@
+import { useStore } from "react-redux";
+import type { RootState } from "../redux/store";
+import { inSession, targetSessionAction } from "../redux/sessionDispatch";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { IdeMessengerContext } from "../context/IdeMessenger";
 
 import { FromCoreProtocol } from "core/protocol";
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
-import { setConfigLoading, setConfigResult } from "../redux/slices/configSlice";
+import {
+  setConfigLoading,
+  setConfigResult,
+  selectSelectedChatModel,
+} from "../redux/slices/configSlice";
 import { setLastNonEditSessionEmpty } from "../redux/slices/editState";
 import { updateIndexingStatus } from "../redux/slices/indexingSlice";
 import {
@@ -13,10 +20,9 @@ import {
 } from "../redux/slices/profilesSlice";
 import {
   addContextItemsAtIndex,
-  newSession,
+  updateToolCallOutput,
   setHasReasoningEnabled,
   setIsSessionMetadataLoading,
-  setMode,
 } from "../redux/slices/sessionSlice";
 import { setTTSActive } from "../redux/slices/uiSlice";
 
@@ -36,6 +42,8 @@ import { useWebviewListener } from "./useWebviewListener";
 
 function ParallelListeners() {
   const dispatch = useAppDispatch();
+  const store = useStore<RootState>();
+  const chatModel = useAppSelector(selectSelectedChatModel);
   const ideMessenger = useContext(IdeMessengerContext);
   const history = useAppSelector((store) => store.session.history);
   const isInEdit = useAppSelector((store) => store.session.isInEdit);
@@ -82,24 +90,26 @@ function ParallelListeners() {
         setLocalStorage("fontSize", configResult.config.ui.fontSize);
         document.body.style.fontSize = `${configResult.config.ui.fontSize}px`;
       }
-
-      const chatModel = configResult.config?.selectedModelByRole.chat;
-      const supportsReasoning = modelSupportsReasoning(chatModel);
-      const isReasoningDisabled =
-        chatModel?.completionOptions?.reasoning === false;
-      const wasReasoningPreviouslyEnabled = chatModel?.title
-        ? reasoningSettings[chatModel.title] !== false
-        : true;
-      dispatch(
-        setHasReasoningEnabled(
-          supportsReasoning &&
-            !isReasoningDisabled &&
-            wasReasoningPreviouslyEnabled,
-        ),
-      );
     },
-    [dispatch, hasDoneInitialConfigLoad, selectedProfileId, reasoningSettings],
+    [dispatch, hasDoneInitialConfigLoad, selectedProfileId],
   );
+
+  useEffect(() => {
+    const supportsReasoning =
+      !!chatModel?.model && modelSupportsReasoning(chatModel);
+    const isReasoningDisabled =
+      chatModel?.completionOptions?.reasoning === false;
+    const wasReasoningPreviouslyEnabled = chatModel?.title
+      ? reasoningSettings[chatModel.title] !== false
+      : true;
+    dispatch(
+      setHasReasoningEnabled(
+        supportsReasoning &&
+          !isReasoningDisabled &&
+          wasReasoningPreviouslyEnabled,
+      ),
+    );
+  }, [chatModel, sessionId, reasoningSettings, dispatch]);
 
   // Load config from the IDE
   useEffect(() => {
@@ -228,11 +238,22 @@ function ParallelListeners() {
   });
 
   useWebviewListener("addContextItem", async (data) => {
+    const action = addContextItemsAtIndex({
+      index: data.historyIndex,
+      contextItems: [data.item],
+    });
     dispatch(
-      addContextItemsAtIndex({
-        index: data.historyIndex,
-        contextItems: [data.item],
-      }),
+      data.sessionId ? targetSessionAction(action, data.sessionId) : action,
+    );
+  });
+
+  useWebviewListener("toolCallPartialOutput", async (data) => {
+    const action = updateToolCallOutput({
+      toolCallId: data.toolCallId,
+      contextItems: data.contextItems,
+    });
+    dispatch(
+      data.sessionId ? targetSessionAction(action, data.sessionId) : action,
     );
   });
 
@@ -243,7 +264,17 @@ function ParallelListeners() {
   useWebviewListener(
     "updateApplyState",
     async (state) => {
-      void dispatch(handleApplyStateUpdate(state));
+      // Each apply registers its unique stream ID before posting to the IDE.
+      const owner = Object.values(store.getState().tabs.background).find(
+        (session) =>
+          session.codeBlockApplyStates.states.some(
+            (apply) => apply.streamId === state.streamId,
+          ),
+      );
+      const update = handleApplyStateUpdate(state);
+      void dispatch(
+        inSession(owner?.id ?? store.getState().session.id, update),
+      );
     },
     [],
   );

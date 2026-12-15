@@ -1,18 +1,18 @@
+import { NEW_SESSION_TITLE } from "core/util/constants";
+import { renderChatMessage } from "core/util/messageContent";
 import { PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
-import React, { useCallback, useEffect } from "react";
+import React, { useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import styled from "styled-components";
 import { defaultBorderRadius } from "..";
 import { newSession } from "../../redux/slices/sessionSlice";
 import {
-  addTab,
+  activateSession,
   handleSessionChange,
   removeTab,
-  setActiveTab,
-  setTabs,
 } from "../../redux/slices/tabsSlice";
 import { AppDispatch, RootState } from "../../redux/store";
-import { loadSession, saveCurrentSession } from "../../redux/thunks/session";
+import { loadSession } from "../../redux/thunks/session";
 import { varWithFallback } from "../../styles/theme";
 
 // Haven't set up theme colors for tabs yet
@@ -111,7 +111,7 @@ const CloseButton = styled.button`
     background-color: ${tabHoverBackgroundVar};
   }
 
-  ${Tab}:hover & {
+  ${Tab}:hover &, ${Tab}:focus-within & {
     visibility: visible;
   }
 
@@ -129,140 +129,136 @@ const TabBarSpace = styled.div`
 
 export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
   const dispatch = useDispatch<AppDispatch>();
-  const currentSessionId = useSelector((state: RootState) => state.session.id);
-  const currentSessionTitle = useSelector(
-    (state: RootState) => state.session.title,
-  );
-  const isStreaming = useSelector((state: RootState) => state.session.isStreaming);
-  const hasHistory = useSelector(
-    (state: RootState) => state.session.history.length > 0,
-  );
-  const tabs = useSelector((state: RootState) => state.tabs.tabs);
-
-  // Simple UUID generator for our needs
-  const generateId = useCallback(() => {
-    return Date.now().toString(36) + Math.random().toString(36).substring(2);
-  }, []);
+  const current = useSelector((state: RootState) => state.session);
+  const { tabs, background } = useSelector((state: RootState) => state.tabs);
+  const sessionFor = (id?: string) =>
+    id && id !== current.id ? background[id] : current;
 
   useEffect(() => {
-    if (!currentSessionId) return;
-
-    dispatch(
-      handleSessionChange({
-        currentSessionId,
-        currentSessionTitle,
-        newTabId: generateId(), // Pass the ID generator result
-      }),
-    );
-  }, [currentSessionId, currentSessionTitle]);
-
-  const handleNewTab = async () => {
-    // Until session routing is isolated, never replace an active stream.
-    if (isStreaming) return;
-    // Save current session before creating new one
-    if (hasHistory) {
-      await dispatch(
-        saveCurrentSession({ openNewSession: false, generateTitle: true }),
-      );
-    }
-
-    dispatch(newSession());
-
-    dispatch(
-      addTab({
-        id: generateId(),
-        title: `Chat ${tabs.length + 1}`,
-        isActive: true,
-        sessionId: undefined,
-      }),
-    );
-  };
-
-  useEffect(() => {
-    if (!tabs.length) {
-      handleNewTab();
-    }
-  }, [tabs.map((t) => t.id).join(",")]);
-
-  const handleTabClick = async (id: string) => {
-    const targetTab = tabs.find((tab) => tab.id === id);
-    if (!targetTab || targetTab.isActive || isStreaming) return;
-
-    if (targetTab.sessionId) {
-      // Switch to existing session
-      await dispatch(
-        loadSession({
-          sessionId: targetTab.sessionId,
-          saveCurrentSession: hasHistory,
+    if (current.id && !tabs.some((tab) => tab.sessionId === current.id)) {
+      dispatch(
+        handleSessionChange({
+          currentSessionId: current.id,
+          currentSessionTitle: current.title,
+          newTabId: current.id,
         }),
       );
     }
+  }, [current.id, current.title, tabs, dispatch]);
 
-    dispatch(setActiveTab(id));
+  const handleNewTab = () => dispatch(newSession());
+
+  const handleTabClick = async (id: string) => {
+    const target = tabs.find((tab) => tab.id === id);
+    if (!target?.sessionId || target.isActive) return;
+    if (background[target.sessionId]) {
+      dispatch(activateSession(target.sessionId));
+    } else {
+      await dispatch(
+        loadSession({ sessionId: target.sessionId, saveCurrentSession: false }),
+      );
+    }
   };
 
   const handleTabClose = async (id: string) => {
-    //if (tabs.length <= 1) return;
-
-    const isClosingActive = tabs.find((t) => t.id === id)?.isActive;
-    if (isClosingActive && isStreaming) return;
-    const filtered = tabs.filter((t) => t.id !== id);
-
-    if (isClosingActive) {
-      const lastTab = filtered[filtered.length - 1];
-      if (filtered.length) {
-        await handleTabClick(lastTab.id);
-        dispatch(
-          setTabs(
-            filtered.map((tab, i) => ({
-              ...tab,
-              isActive: i === filtered.length - 1,
-            })),
-          ),
-        );
-      } else {
-        dispatch(setTabs([]));
-        dispatch(newSession());
-      }
-    } else {
-      dispatch(removeTab(id));
+    const tab = tabs.find((t) => t.id === id);
+    if (!tab || busy(tab.sessionId)) return;
+    if (tab.isActive) {
+      const other = tabs.findLast((t) => t.id !== id);
+      if (other) await handleTabClick(other.id);
+      else handleNewTab();
     }
+    dispatch(removeTab(id));
   };
+
+  function displayTitle(title: string, index: number, id?: string) {
+    if (title !== NEW_SESSION_TITLE) return title;
+    const first = sessionFor(id)?.history[0]?.message;
+    return (
+      (first && renderChatMessage(first).trim().slice(0, 100)) ||
+      `Chat ${index + 1}`
+    );
+  }
+
+  function busy(id?: string) {
+    const session = sessionFor(id);
+    return (
+      session?.isStreaming ||
+      session?.codeBlockApplyStates.states.some((s) => s.status !== "closed") ||
+      session?.history.some((item) =>
+        item.toolCallStates?.some((tool) => tool.status === "calling"),
+      )
+    );
+  }
 
   return (
     <TabBarContainer
       ref={ref}
+      role="tablist"
+      aria-label="Conversations"
       style={{
         display: "flex",
       }}
     >
-      {tabs.map((tab) => (
-        <Tab
-          key={tab.id}
-          isActive={tab.isActive}
-          onClick={() => handleTabClick(tab.id)}
-          onAuxClick={(e) => {
-            // Middle mouse button
-            if (e.button === 1) {
-              e.preventDefault();
-              handleTabClose(tab.id);
-            }
-          }}
-        >
-          <TabTitle title={tab.title}>{tab.isActive && isStreaming ? "● " : ""}{tab.title}</TabTitle>
-          <CloseButton
-            disabled={tab.isActive && isStreaming}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleTabClose(tab.id);
+      {tabs.map((tab, index) => {
+        const title = displayTitle(tab.title, index, tab.sessionId);
+        const running = !!busy(tab.sessionId);
+        return (
+          <Tab
+            key={tab.id}
+            role="tab"
+            aria-selected={tab.isActive}
+            aria-label={title}
+            aria-busy={running}
+            tabIndex={0}
+            onKeyDown={(event) => {
+              if (
+                event.target === event.currentTarget &&
+                (event.key === "Enter" || event.key === " ")
+              ) {
+                event.preventDefault();
+                void handleTabClick(tab.id);
+              }
+            }}
+            isActive={tab.isActive}
+            onClick={() => handleTabClick(tab.id)}
+            onAuxClick={(e) => {
+              // Middle mouse button
+              if (e.button === 1) {
+                e.preventDefault();
+                handleTabClose(tab.id);
+              }
             }}
           >
-            <XMarkIcon width={12} height={12} />
-          </CloseButton>
-        </Tab>
-      ))}
+            <TabTitle title={title}>
+              {running
+                ? "● "
+                : sessionFor(tab.sessionId)?.pendingDialog
+                  ? "! "
+                  : ""}
+              {title}
+            </TabTitle>
+            <CloseButton
+              aria-label={`Close ${title}`}
+              disabled={running}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleTabClose(tab.id);
+              }}
+            >
+              <XMarkIcon width={12} height={12} />
+            </CloseButton>
+          </Tab>
+        );
+      })}
       <TabBarSpace>
-        <button type="button" aria-label="New chat tab" title={isStreaming ? "Wait for the current response to finish" : "New chat tab"} disabled={isStreaming} onClick={handleNewTab} className="flex items-center px-2 disabled:opacity-40">
+        <button
+          type="button"
+          aria-label="New chat tab"
+          title="New chat tab"
+          onClick={handleNewTab}
+          className="flex items-center px-2 disabled:opacity-40"
+        >
           <PlusIcon width={16} height={16} />
         </button>
       </TabBarSpace>

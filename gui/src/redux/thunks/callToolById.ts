@@ -1,4 +1,4 @@
-import { createAsyncThunk, unwrapResult } from "@reduxjs/toolkit";
+import { unwrapResult } from "@reduxjs/toolkit";
 import { ContextItem, McpUiState } from "core";
 import { CLIENT_TOOLS_IMPLS } from "core/tools/builtIn";
 import { ContinueError, ContinueErrorReason } from "core/util/errors";
@@ -12,14 +12,13 @@ import {
   setToolCallCalling,
   updateToolCallOutput,
 } from "../slices/sessionSlice";
-import { ThunkApiType } from "../store";
+import { createSessionThunk } from "../sessionDispatch";
 import { findToolCallById, logToolUsage } from "../util";
 import { streamResponseAfterToolCall } from "./streamResponseAfterToolCall";
 
-export const callToolById = createAsyncThunk<
+export const callToolById = createSessionThunk<
   void,
-  { toolCallId: string; isAutoApproved?: boolean; depth?: number },
-  ThunkApiType
+  { toolCallId: string; isAutoApproved?: boolean; depth?: number }
 >("chat/callTool", async (inputs, { dispatch, extra, getState }) => {
   const { toolCallId, isAutoApproved, depth = 0 } = inputs;
 
@@ -78,6 +77,8 @@ export const callToolById = createAsyncThunk<
     // Tool is called on core side
     const result = await extra.ideMessenger.request("tools/call", {
       toolCall: toolCallState.toolCall,
+      sessionId: state.session.id,
+      title: selectedChatModel.title,
     });
     if (result.status === "error") {
       throw new Error(result.error);
@@ -94,6 +95,7 @@ export const callToolById = createAsyncThunk<
     streamResponse = true;
   }
 
+  if (state.session.streamAborter.signal.aborted) return;
   if (error) {
     dispatch(
       updateToolCallOutput({

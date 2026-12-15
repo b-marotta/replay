@@ -1,4 +1,4 @@
-import { createAsyncThunk, unwrapResult } from "@reduxjs/toolkit";
+import { unwrapResult } from "@reduxjs/toolkit";
 import { ChatMessage } from "core";
 import { renderContextItems } from "core/util/messageContent";
 import { selectCurrentToolCalls } from "../selectors/selectToolCalls";
@@ -7,7 +7,7 @@ import {
   resetNextCodeBlockToApplyIndex,
   streamUpdate,
 } from "../slices/sessionSlice";
-import { ThunkApiType } from "../store";
+import { createSessionThunk } from "../sessionDispatch";
 import { streamNormalInput } from "./streamNormalInput";
 import { streamThunkWrapper } from "./streamThunkWrapper";
 
@@ -34,10 +34,9 @@ function areAllToolsDoneStreaming(
   return completedToolCalls.length === assistantMessage.toolCallStates.length;
 }
 
-export const streamResponseAfterToolCall = createAsyncThunk<
+export const streamResponseAfterToolCall = createSessionThunk<
   void,
-  { toolCallId: string; depth?: number },
-  ThunkApiType
+  { toolCallId: string; depth?: number }
 >(
   "chat/streamAfterToolCall",
   async ({ toolCallId, depth = 0 }, { dispatch, getState }) => {

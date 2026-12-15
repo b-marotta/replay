@@ -1,3 +1,4 @@
+import { selectSelectedChatModel } from "../../redux/slices/configSlice";
 import { resolveRelativePathInDir } from "core/util/ideUtils";
 import { v4 as uuid } from "uuid";
 import { applyForEditTool } from "../../redux/thunks/handleApplyStateUpdate";
@@ -40,6 +41,7 @@ export const editToolImpl: ClientToolImpl = async (
   void extras.dispatch(
     applyForEditTool({
       streamId,
+      chatModelTitle: selectSelectedChatModel(extras.getState())?.title,
       text: args.changes,
       toolCallId,
       filepath: firstUriMatch,

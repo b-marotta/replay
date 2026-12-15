@@ -1,46 +1,89 @@
-import type { UnknownAction } from "@reduxjs/toolkit";
+import {
+  createAsyncThunk,
+  type AsyncThunkPayloadCreator,
+  type ThunkAction,
+  type UnknownAction,
+} from "@reduxjs/toolkit";
+import type {
+  AppThunkDispatch,
+  RootState,
+  ThunkApiType,
+  ThunkExtrasType,
+} from "./store";
 
-/** Routes asynchronous thunk work back to the conversation that started it.
- * The visible session remains a projection, never the identity of a running job.
- */
-export const SESSION_TARGET = "replaySessionId";
-
-export type SessionAction = UnknownAction & { meta?: Record<string, unknown> };
-
-export function targetSessionAction(action: SessionAction, sessionId: string): SessionAction {
-  return { ...action, meta: { ...action.meta, [SESSION_TARGET]: sessionId } };
+export function targetSessionAction(action: UnknownAction, sessionId: string) {
+  return { ...action, replaySessionId: sessionId };
 }
 
-export function getSessionTarget(action: SessionAction): string | undefined {
-  const target = action.meta?.[SESSION_TARGET];
-  return typeof target === "string" ? target : undefined;
+export function getSessionTarget(action: UnknownAction) {
+  return typeof action.replaySessionId === "string"
+    ? action.replaySessionId
+    : undefined;
 }
 
-export type SessionThunk<S, E, R> = (
-  dispatch: SessionDispatch<S, E>,
-  getState: () => S,
-  extra: E,
-) => R;
+// A nested thunk must read and write the same conversation after every await.
+// Profile, permissions and the history index remain shared between tabs.
+const scopedDispatches = new WeakSet<AppThunkDispatch>();
 
-export interface SessionDispatch<S, E> {
-  <R>(action: SessionThunk<S, E, R>): R;
-  <A extends SessionAction>(action: A): A;
-}
-
-/** Nested thunks inherit the same target, including after an await. */
-export function bindSessionDispatch<S, E>(
+function bindSessionDispatch(
   sessionId: string,
-  dispatch: (action: SessionAction) => SessionAction,
-  getState: (sessionId: string) => S,
-  extra: E,
-): SessionDispatch<S, E> {
-  const scopedGetState = () => getState(sessionId);
-  const scopedDispatch = ((action: SessionAction | SessionThunk<S, E, unknown>) => {
+  dispatch: AppThunkDispatch,
+  getState: () => RootState,
+  extra: ThunkExtrasType,
+) {
+  const scopedGetState = (): RootState => {
+    const state = getState();
+    if (state.session.id === sessionId) return state;
+    const session = state.tabs.background[sessionId];
+    if (!session) throw new Error("Conversation closed");
+    return { ...state, session };
+  };
+  const scopedDispatch: AppThunkDispatch = (
+    action:
+      | UnknownAction
+      | ThunkAction<any, RootState, ThunkExtrasType, UnknownAction>,
+  ) => {
     if (typeof action === "function") {
       return action(scopedDispatch, scopedGetState, extra);
     }
-    dispatch(targetSessionAction(action, sessionId));
-    return action;
-  }) as SessionDispatch<S, E>;
-  return scopedDispatch;
+    return dispatch(
+      getState().session.id === sessionId
+        ? action
+        : targetSessionAction(action, sessionId),
+    );
+  };
+  scopedDispatches.add(scopedDispatch);
+  return { dispatch: scopedDispatch, getState: scopedGetState };
+}
+
+export function createSessionThunk<Returned, Arg>(
+  type: string,
+  run: AsyncThunkPayloadCreator<Returned, Arg, ThunkApiType>,
+) {
+  return createAsyncThunk<Returned, Arg, ThunkApiType>(type, (arg, api) =>
+    scopedDispatches.has(api.dispatch)
+      ? run(arg, api)
+      : run(arg, {
+          ...api,
+          ...bindSessionDispatch(
+            api.getState().session.id,
+            api.dispatch,
+            api.getState,
+            api.extra,
+          ),
+        }),
+  );
+}
+
+export function inSession<R>(
+  sessionId: string,
+  thunk: ThunkAction<R, RootState, ThunkExtrasType, UnknownAction>,
+): ThunkAction<R | undefined, RootState, ThunkExtrasType, UnknownAction> {
+  return (dispatch, getState, extra) => {
+    const state = getState();
+    if (state.session.id !== sessionId && !state.tabs.background[sessionId])
+      return;
+    const scoped = bindSessionDispatch(sessionId, dispatch, getState, extra);
+    return thunk(scoped.dispatch, scoped.getState, extra);
+  };
 }

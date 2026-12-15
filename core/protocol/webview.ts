@@ -30,6 +30,7 @@ export type ToWebviewFromIdeOrCoreProtocol = {
   isContinueInputFocused: [undefined, boolean];
   addContextItem: [
     {
+      sessionId?: string;
       historyIndex: number;
       item: ContextItemWithId;
     },
@@ -40,5 +41,8 @@ export type ToWebviewFromIdeOrCoreProtocol = {
   getCurrentSessionId: [undefined, string];
   "jetbrains/setColors": [Record<string, string | null | undefined>, void];
   sessionUpdate: [{ sessionInfo: any | undefined }, void];
-  toolCallPartialOutput: [{ toolCallId: string; contextItems: any[] }, void];
+  toolCallPartialOutput: [
+    { sessionId?: string; toolCallId: string; contextItems: any[] },
+    void,
+  ];
 };

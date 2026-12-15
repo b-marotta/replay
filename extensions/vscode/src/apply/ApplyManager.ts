@@ -1,3 +1,4 @@
+import { resolveChatModel } from "core/llm/streamChat";
 import { ConfigHandler } from "core/config/ConfigHandler";
 import { applyCodeBlock } from "core/edit/lazy/applyCodeBlock";
 import { getUriPathBasename } from "core/util/uri";
@@ -25,21 +26,51 @@ export class ApplyManager {
     private readonly configHandler: ConfigHandler,
   ) {}
 
-  async applyToFile({
-    streamId,
-    filepath,
-    text,
-    toolCallId,
-    isSearchAndReplace,
-  }: ApplyToFilePayload) {
+  // One manager is constructed per request. Protect the file across managers.
+  private static readonly applying = new Set<string>();
+
+  async applyToFile(payload: ApplyToFilePayload) {
+    const target = payload.filepath
+      ? vscode.Uri.parse(payload.filepath).toString()
+      : vscode.window.activeTextEditor?.document.uri.toString();
+    if (!target) throw new Error("No active editor to apply edits to");
+    if (
+      ApplyManager.applying.has(target) ||
+      this.verticalDiffManager.getHandlerForFile(target)
+    ) {
+      throw new Error(
+        "Resolve the pending changes in this file before applying another edit.",
+      );
+    }
+    ApplyManager.applying.add(target);
+    try {
+      await this.applyToTarget(target, payload);
+    } finally {
+      ApplyManager.applying.delete(target);
+    }
+  }
+
+  private async applyToTarget(
+    target: string,
+    {
+      streamId,
+      filepath,
+      text,
+      toolCallId,
+      isSearchAndReplace,
+      chatModelTitle,
+    }: ApplyToFilePayload,
+  ) {
     if (filepath) {
       await this.ensureFileOpen(filepath);
     }
 
     const { activeTextEditor } = vscode.window;
-    if (!activeTextEditor) {
-      void vscode.window.showErrorMessage("No active editor to apply edits to");
-      return;
+    if (
+      !activeTextEditor ||
+      activeTextEditor.document.uri.toString() !== target
+    ) {
+      throw new Error("The target file is no longer active. Retry the edit.");
     }
 
     // Capture the original file content before applying changes
@@ -63,6 +94,7 @@ export class ApplyManager {
           text,
           streamId,
           toolCallId,
+          activeTextEditor,
         );
       } else {
         await this.handleExistingDocument(
@@ -70,6 +102,7 @@ export class ApplyManager {
           text,
           streamId,
           toolCallId,
+          chatModelTitle,
         );
       }
     } else {
@@ -119,21 +152,13 @@ export class ApplyManager {
     text: string,
     streamId: string,
     toolCallId?: string,
+    chatModelTitle?: string,
   ) {
     const { config } = await this.configHandler.loadConfig();
-    if (!config) {
-      void vscode.window.showErrorMessage("Config not loaded");
-      return;
-    }
-
+    if (!config) throw new Error("Config not loaded");
     const llm =
-      config.selectedModelByRole.apply ?? config.selectedModelByRole.chat;
-    if (!llm) {
-      void vscode.window.showErrorMessage(
-        `No model with roles "apply" or "chat" found in config.`,
-      );
-      return;
-    }
+      config.selectedModelByRole.apply ??
+      resolveChatModel(config, chatModelTitle);
 
     const fileUri = editor.document.uri.toString();
     const abortManager = ApplyAbortManager.getInstance();
@@ -153,6 +178,7 @@ export class ApplyManager {
         isInstantApply,
         streamId,
         toolCallId,
+        editor,
       );
     } else {
       await this.handleNonInstantDiff(
@@ -233,6 +259,7 @@ export class ApplyManager {
 
     if (streaming) {
       await verticalDiffManager.streamEdit({
+        targetEditor: editor,
         input: prompt,
         llm,
         streamId,
@@ -262,6 +289,7 @@ export class ApplyManager {
           true, // Apply instantly since we accumulated all content
           streamId,
           toolCallId,
+          editor,
         );
       }
     }

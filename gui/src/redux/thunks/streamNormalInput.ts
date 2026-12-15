@@ -1,4 +1,4 @@
-import { createAsyncThunk, unwrapResult } from "@reduxjs/toolkit";
+import { unwrapResult } from "@reduxjs/toolkit";
 import { LLMFullCompletionOptions, ModelDescription } from "core";
 import { getRuleId } from "core/llm/rules/getSystemMessageWithRules";
 import { ToCoreProtocol } from "core/protocol";
@@ -18,7 +18,7 @@ import {
   setToolGenerated,
   streamUpdate,
 } from "../slices/sessionSlice";
-import { ThunkApiType } from "../store";
+import { createSessionThunk } from "../sessionDispatch";
 import { constructMessages } from "../util/constructMessages";
 
 import { modelSupportsNativeTools } from "core/llm/toolSupport";
@@ -69,13 +69,12 @@ function buildReasoningCompletionOptions(
   return reasoningOptions;
 }
 
-export const streamNormalInput = createAsyncThunk<
+export const streamNormalInput = createSessionThunk<
   void,
   {
     legacySlashCommandData?: ToCoreProtocol["llm/streamChat"][0]["legacySlashCommandData"];
     depth?: number;
-  },
-  ThunkApiType
+  }
 >(
   "chat/streamNormalInput",
   async (
@@ -178,6 +177,7 @@ export const streamNormalInput = createAsyncThunk<
       title: selectedChatModel.title,
     });
 
+    if (state.session.streamAborter.signal.aborted) return;
     if (precompiledRes.status === "error") {
       if (precompiledRes.error.includes("Not enough context")) {
         dispatch(setInlineErrorMessage("out-of-context"));
@@ -217,6 +217,7 @@ export const streamNormalInput = createAsyncThunk<
 
       let next = await gen.next();
       while (!next.done) {
+        if (streamAborter.signal.aborted) return;
         if (!getState().session.isStreaming) {
           dispatch(abortStream());
           break;
@@ -227,7 +228,7 @@ export const streamNormalInput = createAsyncThunk<
       }
 
       // Attach prompt log and end thinking for reasoning models
-      if (next.done && next.value) {
+      if (next.done && next.value && !streamAborter.signal.aborted) {
         dispatch(addPromptCompletionPair([next.value]));
 
         try {
@@ -256,6 +257,7 @@ export const streamNormalInput = createAsyncThunk<
         }
       }
     } catch (e) {
+      if (streamAborter.signal.aborted) return;
       const toolCallsToCancel = selectCurrentToolCalls(getState());
       if (
         toolCallsToCancel.length > 0 &&

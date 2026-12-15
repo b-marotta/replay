@@ -41,8 +41,6 @@ import {
   IdeSettings,
   ModelDescription,
   Position,
-  RangeInFile,
-  ToolCall,
   type ContextItem,
   type IDE,
 } from ".";
@@ -74,7 +72,7 @@ import { streamDiffLines } from "./edit/streamDiffLines";
 import { shouldIgnore } from "./indexing/shouldIgnore";
 import { walkDirCache } from "./indexing/walkDir";
 import { LLMLogger } from "./llm/logger";
-import { llmStreamChat } from "./llm/streamChat";
+import { llmStreamChat, resolveChatModel } from "./llm/streamChat";
 import { BeforeAfterDiff } from "./nextEdit/context/diffFormatting";
 import { processSmallEdit } from "./nextEdit/context/processSmallEdit";
 import { PrefetchQueue } from "./nextEdit/NextEditPrefetchQueue";
@@ -591,14 +589,7 @@ export class Core {
     on("llm/compileChat", async (msg) => {
       const { messages, options, title } = msg.data;
       const { config } = await this.configHandler.loadConfig();
-      const model = title
-        ? config?.modelsByRole.chat.find((candidate) => candidate.title === title)
-        : config?.selectedModelByRole.chat;
-
-      if (!model) {
-        throw new Error("No chat model selected");
-      }
-
+      const model = resolveChatModel(config, title);
       return model.compileChatMessages(messages, options);
     });
 
@@ -611,23 +602,15 @@ export class Core {
     });
 
     on("chatDescriber/describe", async (msg) => {
-      const currentModel = (await this.configHandler.loadConfig()).config
-        ?.selectedModelByRole.chat;
-
-      if (!currentModel) {
-        throw new Error("No chat model selected");
-      }
+      const { config } = await this.configHandler.loadConfig();
+      const currentModel = resolveChatModel(config, msg.data.title);
 
       return await ChatDescriber.describe(currentModel, {}, msg.data.text);
     });
 
     on("conversation/compact", async (msg) => {
-      const currentModel = (await this.configHandler.loadConfig()).config
-        ?.selectedModelByRole.chat;
-
-      if (!currentModel) {
-        throw new Error("No chat model selected");
-      }
+      const { config } = await this.configHandler.loadConfig();
+      const currentModel = resolveChatModel(config, msg.data.title);
 
       try {
         await compactConversation({
@@ -1046,9 +1029,7 @@ export class Core {
       return { url: "" };
     });
 
-    on("tools/call", async ({ data: { toolCall } }) =>
-      this.handleToolCall(toolCall),
-    );
+    on("tools/call", async ({ data }) => this.handleToolCall(data));
 
     on(
       "tools/evaluatePolicy",
@@ -1149,7 +1130,11 @@ export class Core {
     });
   }
 
-  private async handleToolCall(toolCall: ToolCall) {
+  private async handleToolCall({
+    toolCall,
+    title,
+    sessionId,
+  }: ToCoreProtocol["tools/call"][0]) {
     const { config } = await this.configHandler.loadConfig();
     if (!config) {
       throw new Error("Config not loaded");
@@ -1163,22 +1148,20 @@ export class Core {
       throw new Error(`Tool ${toolCall.function.name} not found`);
     }
 
-    if (!config.selectedModelByRole.chat) {
-      throw new Error("No chat model selected");
-    }
+    const llm = resolveChatModel(config, title);
 
     // Define a callback for streaming output updates
     const onPartialOutput = (params: {
       toolCallId: string;
       contextItems: ContextItem[];
     }) => {
-      this.messenger.send("toolCallPartialOutput", params);
+      this.messenger.send("toolCallPartialOutput", { ...params, sessionId });
     };
 
     const result = await callTool(tool, toolCall, {
       config,
       ide: this.ide,
-      llm: config.selectedModelByRole.chat,
+      llm,
       fetch: (url, init) =>
         fetchwithRequestOptions(url, init, config.requestOptions),
       tool,
@@ -1373,13 +1356,7 @@ export class Core {
   }
 
   private getContextItems = async (
-    msg: Message<{
-      name: string;
-      query: string;
-      fullInput: string;
-      selectedCode: RangeInFile[];
-      isInAgentMode: boolean;
-    }>,
+    msg: Message<ToCoreProtocol["context/getContextItems"][0]>,
   ) => {
     const { config } = await this.configHandler.loadConfig();
     if (!config) {
@@ -1388,12 +1365,7 @@ export class Core {
 
     const { name, query, fullInput, selectedCode } = msg.data;
 
-    const llm = (await this.configHandler.loadConfig()).config
-      ?.selectedModelByRole.chat;
-
-    if (!llm) {
-      throw new Error("No chat model selected");
-    }
+    const llm = resolveChatModel(config, msg.data.title);
 
     const provider = config.contextProviders?.find(
       (provider) => provider.description.title === name,

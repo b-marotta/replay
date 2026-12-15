@@ -122,6 +122,7 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   ];
   "context/getContextItems": [
     {
+      title?: string;
       name: string;
       query: string;
       fullInput: string;
@@ -225,6 +226,7 @@ export type ToCoreFromIdeOrWebviewProtocol = {
       title: string;
       messageOptions?: MessageOption;
       legacySlashCommandData?: {
+        sessionId?: string;
         command: SlashCommandDescWithSource;
         input: string;
         contextItems: ContextItemWithId[];
@@ -237,17 +239,23 @@ export type ToCoreFromIdeOrWebviewProtocol = {
   streamDiffLines: [StreamDiffLinesPayload, AsyncGenerator<DiffLine>];
   getDiffLines: [{ oldContent: string; newContent: string }, DiffLine[]];
   "llm/compileChat": [
-    { messages: ChatMessage[]; options: LLMFullCompletionOptions; title?: string },
+    {
+      messages: ChatMessage[];
+      options: LLMFullCompletionOptions;
+      title?: string;
+    },
     CompiledMessagesResult,
   ];
   "chatDescriber/describe": [
     {
+      title?: string;
       text: string;
     },
     string | undefined,
   ];
   "conversation/compact": [
     {
+      title?: string;
       index: number;
       sessionId: string;
     },
@@ -301,7 +309,7 @@ export type ToCoreFromIdeOrWebviewProtocol = {
 
   "auth/getAuthUrl": [{ useOnboarding: boolean }, { url: string }];
   "tools/call": [
-    { toolCall: ToolCall },
+    { toolCall: ToolCall; sessionId?: string; title?: string },
     {
       contextItems: ContextItem[];
       errorMessage?: string;

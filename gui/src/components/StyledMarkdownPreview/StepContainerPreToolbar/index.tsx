@@ -1,3 +1,5 @@
+import { selectSelectedChatModel } from "../../../redux/slices/configSlice";
+import { targetSessionAction } from "../../../redux/sessionDispatch";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import { inferResolvedUriFromRelativePath } from "core/util/ideUtils";
 import { renderContextItems } from "core/util/messageContent";
@@ -6,10 +8,11 @@ import { IdeMessengerContext } from "../../../context/IdeMessenger";
 import { useIdeMessengerRequest } from "../../../hooks/useIdeMessengerRequest";
 import { useWebviewListener } from "../../../hooks/useWebviewListener";
 import { getStatusIcon } from "../../../pages/gui/ToolCallDiv/utils";
-import { useAppSelector } from "../../../redux/hooks";
+import { useAppSelector, useAppDispatch } from "../../../redux/hooks";
 import { selectToolCallById } from "../../../redux/selectors/selectToolCalls";
 import {
   selectApplyStateByStreamId,
+  updateApplyState,
   selectApplyStateByToolCallId,
 } from "../../../redux/slices/sessionSlice";
 import { getFontSize } from "../../../util";
@@ -57,6 +60,9 @@ export function StepContainerPreToolbar({
   collapsible,
 }: StepContainerPreToolbarProps) {
   const ideMessenger = useContext(IdeMessengerContext);
+  const dispatch = useAppDispatch();
+  const chatModelTitle = useAppSelector(selectSelectedChatModel)?.title;
+  const sessionId = useAppSelector((state) => state.session.id);
   const history = useAppSelector((state) => state.session.history);
   const [isExpanded, setIsExpanded] = useState(expanded ?? true);
 
@@ -187,13 +193,33 @@ export function StepContainerPreToolbar({
       return;
     }
 
+    dispatch(
+      targetSessionAction(
+        updateApplyState({
+          streamId: codeBlockStreamId,
+          status: "not-started",
+        }),
+        sessionId,
+      ),
+    );
     // applyToFile will create the file if it doesn't exist
-    ideMessenger.post("applyToFile", {
+    const result = await ideMessenger.request("applyToFile", {
+      chatModelTitle,
       streamId: codeBlockStreamId,
       filepath: fileUri,
       text: codeBlockContent,
     });
 
+    if (result.status === "error") {
+      dispatch(
+        targetSessionAction(
+          updateApplyState({ streamId: codeBlockStreamId, status: "closed" }),
+          sessionId,
+        ),
+      );
+      void ideMessenger.ide.showToast("error", result.error);
+      return;
+    }
     setAppliedFileUri(fileUri);
     void refreshFileExists();
   }

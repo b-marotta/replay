@@ -358,6 +358,7 @@ describe("streamResponseThunk", () => {
 
     // Verify IDE messenger calls
     expect(requestSpy).toHaveBeenCalledWith("llm/compileChat", {
+      title: "Claude 3.5 Sonnet",
       messages: [
         {
           role: "system",
@@ -714,6 +715,7 @@ describe("streamResponseThunk", () => {
 
     // Verify IDE messenger calls
     expect(requestSpy).toHaveBeenCalledWith("llm/compileChat", {
+      title: "Claude 3.5 Sonnet",
       messages: [
         {
           role: "system",
@@ -742,6 +744,8 @@ describe("streamResponseThunk", () => {
     });
 
     expect(requestSpy).toHaveBeenCalledWith("tools/call", {
+      title: "Claude 3.5 Sonnet",
+      sessionId: "session-123",
       toolCall: {
         id: "tool-call-1",
         type: "function",
@@ -1180,6 +1184,7 @@ describe("streamResponseThunk", () => {
 
     // Verify IDE messenger calls
     expect(requestSpy).toHaveBeenCalledWith("llm/compileChat", {
+      title: "Claude 3.5 Sonnet",
       messages: [
         {
           role: "system",

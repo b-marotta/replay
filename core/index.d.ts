@@ -1534,6 +1534,7 @@ export interface ShowFilePayload {
 }
 
 export interface ApplyToFilePayload {
+  chatModelTitle?: string;
   streamId: string;
   filepath?: string;
   text: string;

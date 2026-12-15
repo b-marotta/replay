@@ -1,3 +1,4 @@
+import { setChatModelTitle } from "../slices/sessionSlice";
 import { ModelRole } from "@continuedev/config-yaml";
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import { ProfileDescription } from "core/config/ProfileLifecycleManager";
@@ -39,6 +40,10 @@ export const updateSelectedModelByRole = createAsyncThunk<
       return;
     }
 
+    if (role === "chat") {
+      if (state.session.isStreaming) return;
+      dispatch(setChatModelTitle(modelTitle));
+    }
     dispatch(
       updateConfig({
         ...config,

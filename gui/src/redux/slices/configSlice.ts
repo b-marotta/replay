@@ -82,15 +82,6 @@ export const configSlice = createSlice({
     },
   },
   selectors: {
-    selectSelectedChatModelContextLength: (state): number => {
-      return (
-        state.config.selectedModelByRole.chat?.contextLength ||
-        DEFAULT_CONTEXT_LENGTH
-      );
-    },
-    selectSelectedChatModel: (state) => {
-      return state.config.selectedModelByRole.chat;
-    },
     selectUIConfig: (state) => {
       return state.config?.ui ?? null;
     },
@@ -100,10 +91,31 @@ export const configSlice = createSlice({
 export const { updateConfig, setConfigResult, setConfigLoading } =
   configSlice.actions;
 
-export const {
-  selectSelectedChatModelContextLength,
-  selectUIConfig,
-  selectSelectedChatModel,
-} = configSlice.selectors;
+export const { selectUIConfig } = configSlice.selectors;
+
+type ChatModelState = {
+  config: ConfigState;
+  session: { chatModelTitle?: string };
+};
+
+export function selectSelectedChatModel({
+  config: { config },
+  session,
+}: ChatModelState) {
+  const selected = config.selectedModelByRole.chat;
+  if (!session.chatModelTitle || selected?.title === session.chatModelTitle)
+    return selected;
+  return (
+    config.modelsByRole.chat.find(
+      (model) => model.title === session.chatModelTitle,
+    ) ?? null
+  );
+}
+
+export function selectSelectedChatModelContextLength(state: ChatModelState) {
+  return (
+    selectSelectedChatModel(state)?.contextLength || DEFAULT_CONTEXT_LENGTH
+  );
+}
 
 export default configSlice.reducer;

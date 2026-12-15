@@ -200,7 +200,10 @@ export type ChatHistoryItemWithMessageId = ChatHistoryItem & {
   message: ChatMessage & { id: string };
 };
 
-type SessionState = {
+export type SessionState = {
+  chatModelTitle?: string;
+  draft?: JSONContent;
+  pendingDialog?: JSX.Element;
   lastSessionId?: string;
   isSessionMetadataLoading: boolean;
   allSessionMetadata: BaseSessionMetadata[];
@@ -305,6 +308,7 @@ export const sessionSlice = createSlice({
             message.toolCallStates.forEach((toolCallState) => {
               if (
                 toolCallState.status === "generated" ||
+                toolCallState.status === "calling" ||
                 toolCallState.status === "generating"
               ) {
                 toolCallState.status = "canceled";
@@ -642,7 +646,9 @@ export const sessionSlice = createSlice({
             if (lastMessage.role === "thinking") {
               lastMessage.signature = message.signature;
             }
-          } else if (
+          }
+          // Some local providers send text and tool calls in a single delta.
+          if (
             message.role === "assistant" &&
             message.toolCalls?.length &&
             lastMessage.role === "assistant"
@@ -684,30 +690,26 @@ export const sessionSlice = createSlice({
       }
     },
     newSession: (state, { payload }: PayloadAction<Session | undefined>) => {
-      state.lastSessionId = state.id;
-
-      state.streamAborter.abort();
-      state.streamAborter = new AbortController();
-
-      state.isStreaming = false;
-      state.symbols = {};
-
-      state.inlineErrorMessage = undefined;
-      state.isPruned = false;
-      state.contextPercentage = undefined;
-
-      if (payload) {
-        state.history = payload.history as any;
-        state.title = payload.title;
-        state.id = payload.sessionId;
-        if (payload.mode) {
-          state.mode = payload.mode;
-        }
-      } else {
-        state.history = [];
-        state.title = NEW_SESSION_TITLE;
-        state.id = uuidv4();
-      }
+      return {
+        ...INITIAL_SESSION_STATE,
+        id: payload?.sessionId ?? uuidv4(),
+        lastSessionId:
+          payload?.sessionId === state.id ? state.lastSessionId : state.id,
+        history: (payload?.history ?? []) as ChatHistoryItemWithMessageId[],
+        title: payload?.title ?? NEW_SESSION_TITLE,
+        mode: payload?.mode ?? state.mode,
+        chatModelTitle: payload?.chatModelTitle ?? state.chatModelTitle,
+        hasReasoningEnabled: state.hasReasoningEnabled,
+        streamAborter: new AbortController(),
+        allSessionMetadata: state.allSessionMetadata,
+        isSessionMetadataLoading: state.isSessionMetadataLoading,
+      };
+    },
+    setChatModelTitle: (state, action: PayloadAction<string>) => {
+      state.chatModelTitle = action.payload;
+    },
+    setDraft: (state, action: PayloadAction<JSONContent | undefined>) => {
+      state.draft = action.payload;
     },
     updateSessionTitle: (state, { payload }: PayloadAction<string>) => {
       state.title = payload;
@@ -1055,6 +1057,8 @@ export const {
   setInactive,
   streamUpdate,
   newSession,
+  setChatModelTitle,
+  setDraft,
   updateSessionTitle,
   addHighlightedCode,
   addPromptCompletionPair,

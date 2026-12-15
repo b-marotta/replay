@@ -1,15 +1,19 @@
+import { targetSessionAction } from "../redux/sessionDispatch";
+import { selectSelectedChatModel } from "../redux/slices/configSlice";
 import { useContext } from "react";
 import { IdeMessengerContext } from "../context/IdeMessenger";
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
 import {
   setCompactionLoading,
+  updateHistoryItemAtIndex,
   deleteCompaction,
 } from "../redux/slices/sessionSlice";
-import { loadSession, saveCurrentSession } from "../redux/thunks/session";
+import { getSession, saveCurrentSession } from "../redux/thunks/session";
 
 export const useCompactConversation = () => {
   const dispatch = useAppDispatch();
   const ideMessenger = useContext(IdeMessengerContext);
+  const title = useAppSelector(selectSelectedChatModel)?.title;
   const currentSessionId = useAppSelector((state) => state.session.id);
 
   return async (index: number) => {
@@ -23,21 +27,33 @@ export const useCompactConversation = () => {
 
       await ideMessenger.request("conversation/compact", {
         index,
+        title,
         sessionId: currentSessionId,
       });
 
-      // Reload the current session to refresh the conversation state
-      dispatch(
-        loadSession({
-          sessionId: currentSessionId,
-          saveCurrentSession: false,
-        }),
-      );
+      // Update only the summary, even if another tab is now visible.
+      const saved = await getSession(ideMessenger, currentSessionId);
+      const conversationSummary = saved.history[index]?.conversationSummary;
+      if (conversationSummary)
+        dispatch(
+          targetSessionAction(
+            updateHistoryItemAtIndex({
+              index,
+              updates: { conversationSummary },
+            }),
+            currentSessionId,
+          ),
+        );
     } catch (error) {
       console.error("Error compacting conversation:", error);
     } finally {
       // Clear loading state
-      dispatch(setCompactionLoading({ index, loading: false }));
+      dispatch(
+        targetSessionAction(
+          setCompactionLoading({ index, loading: false }),
+          currentSessionId,
+        ),
+      );
     }
   };
 };

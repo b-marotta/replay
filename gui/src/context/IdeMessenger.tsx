@@ -178,6 +178,7 @@ export class IdeMessenger implements IIdeMessenger {
     GeneratorYieldType<FromWebviewProtocol[T][1]>[],
     GeneratorReturnType<FromWebviewProtocol[T][1]> | undefined
   > {
+    if (cancelToken?.aborted) return undefined;
     const messageId = uuidv4();
 
     this.post(messageType, data, messageId);
@@ -213,6 +214,7 @@ export class IdeMessenger implements IIdeMessenger {
     window.addEventListener("message", handler);
 
     const handleAbort = () => {
+      done = true;
       this.post("abort", undefined, messageId);
     };
     cancelToken?.addEventListener("abort", handleAbort);
@@ -242,6 +244,7 @@ export class IdeMessenger implements IIdeMessenger {
     } catch (e) {
       throw e;
     } finally {
+      window.removeEventListener("message", handler);
       cancelToken?.removeEventListener("abort", handleAbort);
     }
   }

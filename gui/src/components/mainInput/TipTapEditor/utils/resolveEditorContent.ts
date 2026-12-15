@@ -1,3 +1,4 @@
+import { selectSelectedChatModel } from "../../../../redux/slices/configSlice";
 import { Dispatch } from "@reduxjs/toolkit";
 import { JSONContent } from "@tiptap/react";
 import {
@@ -145,6 +146,7 @@ async function gatherContextItems({
   );
   let contextItems: ContextItemWithId[] = [];
 
+  const title = selectSelectedChatModel(getState())?.title;
   const isInAgentMode = getState().session.mode === "agent";
 
   // Process context item attributes
@@ -154,6 +156,7 @@ async function gatherContextItems({
       query: item.query ?? "",
       fullInput: stripImages(parts),
       selectedCode,
+      title,
       isInAgentMode,
     });
     if (result.status === "success") {
@@ -171,6 +174,7 @@ async function gatherContextItems({
       query: "",
       fullInput: stripImages(parts),
       selectedCode,
+      title,
       isInAgentMode,
     });
 
@@ -191,6 +195,7 @@ async function gatherContextItems({
         query: "non-mention-usage",
         fullInput: "",
         selectedCode: [],
+        title,
         isInAgentMode,
       },
     );

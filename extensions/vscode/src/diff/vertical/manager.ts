@@ -48,12 +48,13 @@ export class VerticalDiffManager {
     startLine: number,
     endLine: number,
     options: VerticalDiffHandlerOptions,
+    targetEditor?: vscode.TextEditor,
   ): VerticalDiffHandler | undefined {
     if (this.fileUriToHandler.has(fileUri)) {
       this.fileUriToHandler.get(fileUri)?.clear(false);
       this.fileUriToHandler.delete(fileUri);
     }
-    const editor = vscode.window.activeTextEditor;
+    const editor = targetEditor ?? vscode.window.activeTextEditor;
     if (editor && URI.equal(editor.document.uri.toString(), fileUri)) {
       const handler = new VerticalDiffHandler(
         startLine,
@@ -210,11 +211,12 @@ export class VerticalDiffManager {
     instant: boolean,
     streamId: string,
     toolCallId?: string,
+    targetEditor?: vscode.TextEditor,
   ) {
     vscode.commands.executeCommand("setContext", "continue.diffVisible", true);
 
     // Get the current editor fileUri/range
-    let editor = vscode.window.activeTextEditor;
+    let editor = targetEditor ?? vscode.window.activeTextEditor;
     if (!editor) {
       return;
     }
@@ -250,6 +252,7 @@ export class VerticalDiffManager {
           }),
         streamId,
       },
+      targetEditor,
     );
 
     if (!diffHandler) {
@@ -300,10 +303,11 @@ export class VerticalDiffManager {
     newContent: string,
     streamId: string,
     toolCallId?: string,
+    targetEditor?: vscode.TextEditor,
   ) {
     vscode.commands.executeCommand("setContext", "continue.diffVisible", true);
 
-    const editor = vscode.window.activeTextEditor;
+    const editor = targetEditor ?? vscode.window.activeTextEditor;
     if (!editor) {
       return;
     }
@@ -329,6 +333,7 @@ export class VerticalDiffManager {
           }),
         streamId,
       },
+      targetEditor,
     );
 
     if (!diffHandler) {
@@ -355,6 +360,7 @@ export class VerticalDiffManager {
   }
 
   async streamEdit({
+    targetEditor,
     input,
     llm,
     streamId,
@@ -365,6 +371,7 @@ export class VerticalDiffManager {
     rulesToInclude,
     isApply,
   }: {
+    targetEditor?: vscode.TextEditor;
     input: string;
     llm: ILLM;
     streamId?: string;
@@ -381,7 +388,7 @@ export class VerticalDiffManager {
       true,
     );
 
-    let editor = vscode.window.activeTextEditor;
+    let editor = targetEditor ?? vscode.window.activeTextEditor;
 
     if (!editor) {
       return undefined;
@@ -458,6 +465,7 @@ export class VerticalDiffManager {
           }),
         streamId,
       },
+      targetEditor,
     );
 
     if (!diffHandler) {

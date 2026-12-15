@@ -477,6 +477,7 @@ describe("streamResponseThunk", () => {
 
     // Verify IDE messenger was called for compilation but not streaming
     expect(requestSpy).toHaveBeenCalledWith("llm/compileChat", {
+      title: "Claude 3.5 Sonnet",
       messages: [
         {
           role: "system",
@@ -778,6 +779,7 @@ describe("streamResponseThunk", () => {
 
     // Verify IDE messenger was called for compilation but not streaming
     expect(requestSpy).toHaveBeenCalledWith("llm/compileChat", {
+      title: "Claude 3.5 Sonnet",
       messages: [
         {
           role: "system",

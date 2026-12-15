@@ -131,6 +131,7 @@ test(
     await waitFor(() => {
       expect(messengerRequestSpy).toHaveBeenCalledWith("applyToFile", {
         streamId: expect.any(String),
+        chatModelTitle: "Mock LLM",
         filepath: EDIT_FILE_URI,
         text: EDIT_CHANGES,
         toolCallId: EDIT_TOOL_CALL_ID,

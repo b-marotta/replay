@@ -1,3 +1,4 @@
+import { selectSelectedChatModel } from "../../redux/slices/configSlice";
 import {
   ArrowPathIcon,
   ChevronDownIcon,
@@ -130,6 +131,8 @@ function ModelSelect() {
   const { selectedProfile } = useAuth();
   const tinyFont = useFontSize(-4);
 
+  const chatModel = useAppSelector(selectSelectedChatModel);
+  const streaming = useAppSelector((state) => state.session.isStreaming);
   let selectedModel = null;
   let allModels = null;
   if (isInEdit) {
@@ -137,7 +140,7 @@ function ModelSelect() {
     selectedModel = config.selectedModelByRole.edit;
   }
   if (!selectedModel) {
-    selectedModel = config.selectedModelByRole.chat;
+    selectedModel = chatModel;
   }
   if (!allModels || allModels.length === 0) {
     allModels = config.modelsByRole.chat;
@@ -234,6 +237,7 @@ function ModelSelect() {
 
   return (
     <Listbox
+      disabled={streaming}
       onChange={async (val: string) => {
         if (val === selectedModel?.title) return;
         void dispatch(

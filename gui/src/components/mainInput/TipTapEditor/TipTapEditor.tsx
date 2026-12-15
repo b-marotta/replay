@@ -1,3 +1,5 @@
+import { setDraft } from "../../../redux/slices/sessionSlice";
+import { targetSessionAction } from "../../../redux/sessionDispatch";
 import { Editor, EditorContent, JSONContent } from "@tiptap/react";
 import { ContextProviderDescription, InputModifiers } from "core";
 import { modelSupportsImages } from "core/llm/autodetect";
@@ -6,6 +8,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -95,11 +98,23 @@ function TipTapEditorInner(props: TipTapEditorProps) {
     }
   }, [editor, props.placeholder, historyLength]);
 
-  useEffect(() => {
-    if (props.isMainInput) {
-      editor?.commands.clearContent(true);
-    }
-  }, [editor, props.isMainInput]);
+  const sessionId = useAppSelector((state) => state.session.id);
+  const draft = useAppSelector((state) => state.session.draft);
+  useLayoutEffect(() => {
+    if (!props.isMainInput || !editor || editor.isDestroyed) return;
+    if (draft) editor.commands.setContent(draft);
+    else editor.commands.clearContent(false);
+    return () => {
+      if (!editor.isDestroyed) {
+        dispatch(
+          targetSessionAction(
+            setDraft(editor.isEmpty ? undefined : editor.getJSON()),
+            sessionId,
+          ),
+        );
+      }
+    };
+  }, [sessionId, editor, props.isMainInput, dispatch]);
 
   useEffect(() => {
     if (isInEdit) {

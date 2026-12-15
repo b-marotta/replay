@@ -1,4 +1,8 @@
-import { PayloadAction, createSlice } from "@reduxjs/toolkit";
+import type { SessionState } from "./sessionSlice";
+import { PayloadAction, createSlice, createAction } from "@reduxjs/toolkit";
+
+export const clearOpenSessions = createAction("tabs/clearOpenSessions");
+export const activateSession = createAction<string>("tabs/activateSession");
 
 export interface Tab {
   id: string;
@@ -7,11 +11,14 @@ export interface Tab {
   sessionId?: string;
 }
 
-interface TabsState {
+export interface TabsState {
+  background: Record<string, SessionState>;
+  pendingLoad?: string;
   tabs: Tab[];
 }
 
 export const INITIAL_TABS_STATE: TabsState = {
+  background: {},
   tabs: [
     {
       id: Date.now().toString(36) + Math.random().toString(36).substring(2),
@@ -25,6 +32,9 @@ export const tabsSlice = createSlice({
   name: "tabs",
   initialState: INITIAL_TABS_STATE,
   reducers: {
+    startSessionLoad: (state, action: PayloadAction<string>) => {
+      state.pendingLoad = action.payload;
+    },
     setTabs: (state, action: PayloadAction<Tab[]>) => {
       state.tabs = action.payload;
     },
@@ -130,6 +140,7 @@ export const tabsSlice = createSlice({
 
 export const {
   setTabs,
+  startSessionLoad,
   updateTab,
   addTab,
   removeTab,

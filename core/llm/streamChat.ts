@@ -1,10 +1,25 @@
 import { fetchwithRequestOptions } from "@continuedev/fetch";
-import { ChatMessage, IDE, PromptLog } from "..";
+import { ChatMessage, ContinueConfig, IDE, PromptLog } from "..";
 import { ConfigHandler } from "../config/ConfigHandler";
 import { FromCoreProtocol, ToCoreProtocol } from "../protocol";
 import { IMessenger, Message } from "../protocol/messenger";
 
 import { TTS } from "../util/tts";
+
+// Never send a pinned conversation to another provider if its model disappears.
+export function resolveChatModel(
+  config: ContinueConfig | undefined,
+  title?: string,
+) {
+  const model = title
+    ? config?.modelsByRole.chat.find((candidate) => candidate.title === title)
+    : config?.selectedModelByRole.chat;
+  if (!model)
+    throw new Error(
+      title ? `Chat model unavailable: ${title}` : "No chat model selected",
+    );
+  return model;
+}
 
 export async function* llmStreamChat(
   configHandler: ConfigHandler,
@@ -30,13 +45,7 @@ export async function* llmStreamChat(
     messageOptions,
   } = msg.data;
 
-  const model = msg.data.title
-    ? config.modelsByRole.chat.find((candidate) => candidate.title === msg.data.title)
-    : config.selectedModelByRole.chat;
-
-  if (!model) {
-    throw new Error("No chat model selected");
-  }
+  const model = resolveChatModel(config, msg.data.title);
 
   // Log to return in case of error
   const errorPromptLog = {
@@ -78,6 +87,7 @@ export async function* llmStreamChat(
           void messenger.request("addContextItem", {
             item,
             historyIndex,
+            sessionId: legacySlashCommandData.sessionId,
           });
         },
         selectedCode,

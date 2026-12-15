@@ -1,3 +1,7 @@
+import {
+  targetSessionAction,
+  inSession,
+} from "../../../../redux/sessionDispatch";
 import { BuiltInToolNames } from "core/tools/builtIn";
 import { useContext, useEffect } from "react";
 import { IdeMessengerContext } from "../../../../context/IdeMessenger";
@@ -50,6 +54,7 @@ export function LumpToolbar() {
   const dispatch = useAppDispatch();
   const ideMessenger = useContext(IdeMessengerContext);
   const ttsActive = useAppSelector((state) => state.ui.ttsActive);
+  const sessionId = useAppSelector((state) => state.session.id);
   const isStreaming = useAppSelector((state) => state.session.isStreaming);
   const isInEdit = useAppSelector((state) => state.session.isInEdit);
   const jetbrains = isJetBrains();
@@ -90,9 +95,12 @@ export function LumpToolbar() {
 
         // Cancel the tool call in the UI
         dispatch(
-          cancelToolCall({
-            toolCallId: terminalCall.toolCallId,
-          }),
+          targetSessionAction(
+            cancelToolCall({
+              toolCallId: terminalCall.toolCallId,
+            }),
+            sessionId,
+          ),
         );
 
         logToolUsage(terminalCall, false, true, ideMessenger);
@@ -117,7 +125,7 @@ export function LumpToolbar() {
 
     // Also stop regular streaming if it's happening
     if (isStreaming) {
-      dispatch(cancelStream());
+      dispatch(inSession(sessionId, cancelStream()));
     }
   };
 

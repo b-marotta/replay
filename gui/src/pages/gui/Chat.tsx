@@ -1,3 +1,4 @@
+import { selectSelectedChatModel } from "../../redux/slices/configSlice";
 import {
   ArrowLeftIcon,
   ChatBubbleOvalLeftIcon,
@@ -35,7 +36,6 @@ import {
   cancelToolCall,
   ChatHistoryItemWithMessageId,
   newSession,
-  updateToolCallOutput,
 } from "../../redux/slices/sessionSlice";
 import { streamEditThunk } from "../../redux/thunks/edit";
 import { loadLastSession } from "../../redux/thunks/session";
@@ -109,7 +109,7 @@ export function Chat() {
   const reduxStore = useStore<RootState>();
   const onboardingCard = useOnboardingCard();
   const showSessionTabs = useAppSelector(
-    (store) => store.config.config.ui?.showSessionTabs,
+    (store) => store.config.config.ui?.showSessionTabs ?? true,
   );
   const isStreaming = useAppSelector((state) => state.session.isStreaming);
   const [stepsOpen] = useState<(boolean | undefined)[]>([]);
@@ -165,6 +165,7 @@ export function Chat() {
       editorToClearOnSend?: Editor,
     ) => {
       const stateSnapshot = reduxStore.getState();
+      if (stateSnapshot.session.isStreaming) return;
       const latestPendingToolCalls = selectPendingToolCalls(stateSnapshot);
       const latestPendingApplyStates = selectDoneApplyStates(stateSnapshot);
       const isCurrentlyInEdit = stateSnapshot.session.isInEdit;
@@ -189,8 +190,8 @@ export function Chat() {
         }
       });
       const model = isCurrentlyInEdit
-        ? (selectedModelByRole.edit ?? selectedModelByRole.chat)
-        : selectedModelByRole.chat;
+        ? (selectedModelByRole.edit ?? selectSelectedChatModel(stateSnapshot))
+        : selectSelectedChatModel(stateSnapshot);
 
       if (!model) {
         return;
@@ -237,21 +238,6 @@ export function Chat() {
       mainTextInputRef.current?.focus?.();
     },
     [mainTextInputRef],
-  );
-
-  // Handle partial tool call output for streaming updates
-  useWebviewListener(
-    "toolCallPartialOutput",
-    async (data) => {
-      // Update tool call output in Redux store
-      dispatch(
-        updateToolCallOutput({
-          toolCallId: data.toolCallId,
-          contextItems: data.contextItems,
-        }),
-      );
-    },
-    [dispatch],
   );
 
   const isLastUserInput = useCallback(

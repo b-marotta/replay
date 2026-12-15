@@ -4,7 +4,7 @@ import { NEW_SESSION_TITLE } from "core/util/constants";
 import { renderChatMessage } from "core/util/messageContent";
 import { IIdeMessenger } from "../../context/IdeMessenger";
 import { selectSelectedChatModel } from "../slices/configSlice";
-import { selectSelectedProfile } from "../slices/profilesSlice";
+import { activateSession, startSessionLoad } from "../slices/tabsSlice";
 import {
   deleteSessionMetadata,
   newSession,
@@ -13,7 +13,6 @@ import {
   updateSessionMetadata,
 } from "../slices/sessionSlice";
 import { ThunkApiType } from "../store";
-import { updateSelectedModelByRole } from "../thunks/updateSelectedModelByRole";
 
 const MAX_TITLE_LENGTH = 100;
 
@@ -54,11 +53,14 @@ export const refreshSessionMetadata = createAsyncThunk<
 export const deleteSession = createAsyncThunk<void, string, ThunkApiType>(
   "session/delete",
   async (id, { getState, dispatch, extra }) => {
-    dispatch(deleteSessionMetadata(id)); // optimistic
     const state = getState();
+    const target =
+      id === state.session.id ? state.session : state.tabs.background[id];
+    target?.streamAborter.abort();
     if (id === state.session.id) {
       await dispatch(loadLastSession());
     }
+    dispatch(deleteSessionMetadata(id));
     const result = await extra.ideMessenger.request("history/delete", { id });
     if (result.status === "error") {
       throw new Error(result.error);
@@ -84,9 +86,6 @@ export const updateSession = createAsyncThunk<void, Session, ThunkApiType>(
   },
 );
 
-/*
- this is only used for the custom focusContinueSessionId command at the moment
-*/
 export const loadSession = createAsyncThunk<
   void,
   {
@@ -96,8 +95,16 @@ export const loadSession = createAsyncThunk<
   ThunkApiType
 >(
   "session/load",
-  async ({ sessionId, saveCurrentSession: save }, { extra, dispatch }) => {
-    if (save) {
+  async (
+    { sessionId, saveCurrentSession: save },
+    { extra, dispatch, getState, requestId },
+  ) => {
+    const state = getState();
+    if (state.tabs.background[sessionId]) {
+      dispatch(activateSession(sessionId));
+      return;
+    }
+    if (save && !state.session.isStreaming) {
       // save the session in the background
       void dispatch(
         saveCurrentSession({
@@ -106,68 +113,32 @@ export const loadSession = createAsyncThunk<
         }),
       );
     }
+    dispatch(startSessionLoad(requestId));
     const session = await getSession(extra.ideMessenger, sessionId);
-    dispatch(newSession(session));
-
-    // Restore selected chat model from session, if present
-    if (session.chatModelTitle) {
-      void dispatch(selectChatModelForProfile(session.chatModelTitle));
-    }
-  },
-);
-
-export const selectChatModelForProfile = createAsyncThunk<
-  void,
-  string,
-  ThunkApiType
->(
-  "session/selectModelForCurrentProfile",
-  async (modelTitle, { extra, dispatch, getState }) => {
-    const state = getState();
-    const modelMatch = state.config.config?.modelsByRole?.chat?.find(
-      (m) => m.title === modelTitle,
-    );
-    const selectedProfile = selectSelectedProfile(state);
-    if (selectedProfile && modelMatch) {
-      await dispatch(
-        updateSelectedModelByRole({
-          role: "chat",
-          modelTitle: modelTitle,
-          selectedProfile,
-        }),
-      );
-    }
+    if (getState().tabs.pendingLoad === requestId)
+      dispatch(newSession(session));
   },
 );
 
 export const loadLastSession = createAsyncThunk<void, void, ThunkApiType>(
   "session/loadLast",
   async (_, { extra, dispatch, getState }) => {
-    let lastSessionId = getState().session.lastSessionId;
-
-    // const lastSessionResult = await extra.ideMessenger.request("history/list", {
-    //   limit: 1,
-    // });
-    // if (lastSessionResult.status === "success") {
-    //   lastSessionId = lastSessionResult.content.at(0)?.sessionId;
-    // }
-
+    const lastSessionId = getState().session.lastSessionId;
     if (!lastSessionId) {
       dispatch(newSession());
       return;
     }
 
-    let session: Session;
+    const load = () =>
+      dispatch(
+        loadSession({ sessionId: lastSessionId, saveCurrentSession: false }),
+      ).unwrap();
+    const activeId = getState().session.id;
     try {
-      session = await getSession(extra.ideMessenger, lastSessionId);
+      await load();
     } catch {
-      // retry again after 1 sec
       await new Promise((resolve) => setTimeout(resolve, 1000));
-      session = await getSession(extra.ideMessenger, lastSessionId);
-    }
-    dispatch(newSession(session));
-    if (session.chatModelTitle) {
-      dispatch(selectChatModelForProfile(session.chatModelTitle));
+      if (getState().session.id === activeId) await load();
     }
   },
 );
@@ -186,13 +157,19 @@ function getChatTitleFromMessage(message: ChatMessage) {
   return text;
 }
 
+// A slow title request must not overwrite a newer turn from the same chat.
+const latestSave = new WeakMap<AbortController, string>();
+
 export const saveCurrentSession = createAsyncThunk<
   void,
   { openNewSession: boolean; generateTitle: boolean },
   ThunkApiType
 >(
   "session/saveCurrent",
-  async ({ openNewSession, generateTitle }, { dispatch, extra, getState }) => {
+  async (
+    { openNewSession, generateTitle },
+    { dispatch, extra, getState, requestId },
+  ) => {
     const snapshot = getState();
     const session = snapshot.session;
     const selectedChatModel = selectSelectedChatModel(snapshot);
@@ -204,14 +181,14 @@ export const saveCurrentSession = createAsyncThunk<
       dispatch(newSession());
     }
 
+    if (session.isStreaming) return;
+    latestSave.set(session.streamAborter, requestId);
+
     // New session has already been dispatched
     // Now save previous session and update chat title if relevant
     let title = session.title;
     if (title === NEW_SESSION_TITLE) {
-      if (
-        !snapshot.config.config?.disableSessionTitles &&
-        selectedChatModel
-      ) {
+      if (!snapshot.config.config?.disableSessionTitles && selectedChatModel) {
         let assistantResponse = session.history
           ?.filter((h) => h.message.role === "assistant")[0]
           ?.message?.content?.toString();
@@ -222,6 +199,7 @@ export const saveCurrentSession = createAsyncThunk<
               "chatDescriber/describe",
               {
                 text: assistantResponse,
+                title: selectedChatModel.title,
               },
             );
             if (result.status === "success" && result.content) {
@@ -250,6 +228,11 @@ export const saveCurrentSession = createAsyncThunk<
       title = NEW_SESSION_TITLE;
     }
 
+    if (
+      session.streamAborter.signal.aborted ||
+      latestSave.get(session.streamAborter) !== requestId
+    )
+      return;
     const updatedSession: Session = {
       sessionId: session.id,
       title,

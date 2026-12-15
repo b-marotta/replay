@@ -1,3 +1,4 @@
+import { selectSelectedChatModel } from "../../redux/slices/configSlice";
 import { useMemo, useRef } from "react";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { saveCurrentSession } from "../../redux/thunks/session";
@@ -10,7 +11,7 @@ const ContextStatus = () => {
     (state) => state.session.contextPercentage,
   );
   const selectedChatModel = useAppSelector(
-    (state) => state.config.config.selectedModelByRole.chat?.model,
+    (state) => selectSelectedChatModel(state)?.model,
   );
   const previousHistoryLength = useRef<number | null>(null);
   const previousSelectedChatModel = useRef<string | null>(null);

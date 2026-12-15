@@ -14,10 +14,9 @@ import { XMarkIcon } from "@heroicons/react/24/solid";
 import { useNavigate } from "react-router-dom";
 import { IdeMessengerContext } from "../../context/IdeMessenger";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
-import {
-  newSession,
-  setAllSessionMetadata,
-} from "../../redux/slices/sessionSlice";
+import { clearOpenSessions } from "../../redux/slices/tabsSlice";
+import { useStore } from "react-redux";
+import type { RootState } from "../../redux/store";
 import { setDialogMessage, setShowDialog } from "../../redux/slices/uiSlice";
 import { refreshSessionMetadata } from "../../redux/thunks/session";
 import { getFontSize, getPlatform } from "../../util";
@@ -29,6 +28,7 @@ import { groupSessionsByDate, parseDate } from "./util";
 
 export function History() {
   const dispatch = useAppDispatch();
+  const store = useStore<RootState>();
   const navigate = useNavigate();
   const searchInputRef = React.useRef<HTMLInputElement>(null);
   const ideMessenger = useContext(IdeMessengerContext);
@@ -126,15 +126,15 @@ export function History() {
           title={`Clear sessions`}
           text={`Are you sure you want to permanently delete all chat sessions, including the current chat session?`}
           onConfirm={async () => {
-            // optimistic update
-            dispatch(setAllSessionMetadata([]));
+            const { session, tabs } = store.getState();
+            for (const open of [session, ...Object.values(tabs.background)])
+              open.streamAborter.abort();
+            dispatch(clearOpenSessions());
 
             // actual update + refresh
             await ideMessenger.request("history/clear", undefined);
             void dispatch(refreshSessionMetadata({}));
 
-            // start a new session
-            dispatch(newSession());
             navigate(ROUTES.HOME);
           }}
         />,

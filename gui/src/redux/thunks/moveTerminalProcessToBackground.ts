@@ -1,11 +1,10 @@
-import { createAsyncThunk } from "@reduxjs/toolkit";
 import { ContextItem } from "core";
 import {
   abortStream,
   acceptToolCall,
   updateToolCallOutput,
 } from "../slices/sessionSlice";
-import { ThunkApiType } from "../store";
+import { createSessionThunk } from "../sessionDispatch";
 import { findToolCallById } from "../util";
 import { streamResponseAfterToolCall } from "./streamResponseAfterToolCall";
 
@@ -17,10 +16,9 @@ import { streamResponseAfterToolCall } from "./streamResponseAfterToolCall";
  * visually complete, and stops listening to further output from
  * the already running process
  */
-export const moveTerminalProcessToBackground = createAsyncThunk<
+export const moveTerminalProcessToBackground = createSessionThunk<
   void,
-  { toolCallId: string },
-  ThunkApiType
+  { toolCallId: string }
 >(
   "chat/moveTerminalProcessToBackground",
   async ({ toolCallId }, { dispatch, getState, extra }) => {
