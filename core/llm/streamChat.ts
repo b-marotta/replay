@@ -30,7 +30,9 @@ export async function* llmStreamChat(
     messageOptions,
   } = msg.data;
 
-  const model = config.selectedModelByRole.chat;
+  const model = msg.data.title
+    ? config.modelsByRole.chat.find((candidate) => candidate.title === msg.data.title)
+    : config.selectedModelByRole.chat;
 
   if (!model) {
     throw new Error("No chat model selected");
