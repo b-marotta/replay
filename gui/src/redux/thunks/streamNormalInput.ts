@@ -175,6 +175,7 @@ export const streamNormalInput = createAsyncThunk<
     const precompiledRes = await extra.ideMessenger.request("llm/compileChat", {
       messages,
       options: completionOptions,
+      title: selectedChatModel.title,
     });
 
     if (precompiledRes.status === "error") {
