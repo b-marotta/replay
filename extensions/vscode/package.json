@@ -1,27 +1,26 @@
 {
-  "name": "continue",
+  "name": "replay",
   "icon": "media/icon.png",
   "author": "Continue Dev, Inc",
   "version": "1.3.40",
   "repository": {
     "type": "git",
-    "url": "https://github.com/continuedev/continue"
+    "url": "https://github.com/b-marotta/replay"
   },
   "extensionKind": [
     "ui",
     "workspace"
   ],
   "bugs": {
-    "url": "https://github.com/continuedev/continue/issues",
-    "email": "nate@continue.dev"
+    "url": "https://github.com/b-marotta/replay/issues"
   },
-  "homepage": "https://continue.dev",
-  "qna": "https://github.com/continuedev/continue/issues/new/choose",
+  "homepage": "https://github.com/b-marotta/replay",
+  "qna": "https://github.com/b-marotta/replay/issues",
   "license": "Apache-2.0",
-  "displayName": "Continue - open-source AI code agent",
+  "displayName": "Replay - AI Coding Assistant",
   "pricing": "Free",
-  "description": "The leading open-source AI code agent",
-  "publisher": "Continue",
+  "description": "Multi-provider AI coding assistant for VS Code",
+  "publisher": "b-marotta",
   "engines": {
     "vscode": "^1.70.0",
     "node": ">=20.20.1"
@@ -84,7 +83,7 @@
       }
     ],
     "configuration": {
-      "title": "Continue",
+      "title": "Replay",
       "properties": {
         "continue.telemetryEnabled": {
           "type": "boolean",
