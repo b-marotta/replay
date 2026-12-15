@@ -1,4 +1,4 @@
-import { XMarkIcon } from "@heroicons/react/24/outline";
+import { PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import React, { useCallback, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import styled from "styled-components";
@@ -133,6 +133,7 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
   const currentSessionTitle = useSelector(
     (state: RootState) => state.session.title,
   );
+  const isStreaming = useSelector((state: RootState) => state.session.isStreaming);
   const hasHistory = useSelector(
     (state: RootState) => state.session.history.length > 0,
   );
@@ -156,6 +157,8 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
   }, [currentSessionId, currentSessionTitle]);
 
   const handleNewTab = async () => {
+    // Until session routing is isolated, never replace an active stream.
+    if (isStreaming) return;
     // Save current session before creating new one
     if (hasHistory) {
       await dispatch(
@@ -183,7 +186,7 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
 
   const handleTabClick = async (id: string) => {
     const targetTab = tabs.find((tab) => tab.id === id);
-    if (!targetTab) return;
+    if (!targetTab || targetTab.isActive || isStreaming) return;
 
     if (targetTab.sessionId) {
       // Switch to existing session
@@ -202,6 +205,7 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
     //if (tabs.length <= 1) return;
 
     const isClosingActive = tabs.find((t) => t.id === id)?.isActive;
+    if (isClosingActive && isStreaming) return;
     const filtered = tabs.filter((t) => t.id !== id);
 
     if (isClosingActive) {
@@ -229,7 +233,7 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
     <TabBarContainer
       ref={ref}
       style={{
-        display: tabs.length === 1 ? "none" : "flex",
+        display: "flex",
       }}
     >
       {tabs.map((tab) => (
@@ -245,9 +249,9 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
             }
           }}
         >
-          <TabTitle>{tab.title}</TabTitle>
+          <TabTitle title={tab.title}>{tab.isActive && isStreaming ? "● " : ""}{tab.title}</TabTitle>
           <CloseButton
-            /* disabled={tabs.length === 1} */
+            disabled={tab.isActive && isStreaming}
             onClick={(e) => {
               e.stopPropagation();
               handleTabClose(tab.id);
@@ -258,9 +262,9 @@ export const TabBar = React.forwardRef<HTMLDivElement>((_, ref) => {
         </Tab>
       ))}
       <TabBarSpace>
-        {/* <NewTabButton onClick={handleNewTab}>
+        <button type="button" aria-label="New chat tab" title={isStreaming ? "Wait for the current response to finish" : "New chat tab"} disabled={isStreaming} onClick={handleNewTab} className="flex items-center px-2 disabled:opacity-40">
           <PlusIcon width={16} height={16} />
-        </NewTabButton> */}
+        </button>
       </TabBarSpace>
     </TabBarContainer>
   );
