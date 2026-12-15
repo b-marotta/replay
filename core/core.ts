@@ -589,9 +589,11 @@ export class Core {
     on("llm/listModels", this.handleListModels.bind(this));
 
     on("llm/compileChat", async (msg) => {
-      const { messages, options } = msg.data;
-      const model = (await this.configHandler.loadConfig()).config
-        ?.selectedModelByRole.chat;
+      const { messages, options, title } = msg.data;
+      const { config } = await this.configHandler.loadConfig();
+      const model = title
+        ? config?.modelsByRole.chat.find((candidate) => candidate.title === title)
+        : config?.selectedModelByRole.chat;
 
       if (!model) {
         throw new Error("No chat model selected");
